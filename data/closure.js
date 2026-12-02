@@ -1,8 +1,15 @@
 /*!
  * Source: Closure Wiki - Stronghold Protocol
  * https://closure.wiki/zh-cn/stronghold-protocol/3
- * License: no explicit content reuse license found; site describes itself as
- * non-commercial fan project; game assets belong to their rights holders.
+ * 2026-12-02 1.0.1 balance numbers, trait text, and the fieldable stand-ins
+ * are taken from the PRTS update log (CC BY-NC-SA 4.0):
+ * https://prts.wiki/w/卫戍协议·规程/更新记录
+ * Prototype stand-ins have no stronghold trait of their own.
+ * 库外可上场的六星没有特质，核心盟约按阵营户口填写，不在当期卡池。
+ * 拉特兰这一季没有上线，这些户口记为协防干员。焰影苇草失去维多利亚户口，也记协防干员。
+ * License: Closure Wiki has no explicit content reuse license; the site
+ * describes itself as a non-commercial fan project. Game assets belong to
+ * their rights holders.
  * Contents: operator traits, elite traits, bonds, bond effects/thresholds, strategies.
  */
 window.SP_SOURCES = window.SP_SOURCES || {};
@@ -22,7 +29,8 @@ window.SP_SOURCES.closure = {
       "eliteTrait": "持续叠加 <战斗中>攻击范围内每有一名敌人进入冻结使已激活的【谢拉格】层数 +2 （每回合至多叠加32层）",
       "bonds": [
         "kjerag",
-        "empty"
+        "empty",
+        "swift"
       ],
       "inPool": true
     },
@@ -30,8 +38,7 @@ window.SP_SOURCES.closure = {
       "trait": "整备能力 <获得时>获得一次特殊刷新，下次刷新至少出现一名谢拉格干员",
       "eliteTrait": "整备能力 <获得时>获得一次特殊刷新，下次刷新至少出现两名谢拉格干员",
       "bonds": [
-        "kjerag",
-        "swift"
+        "kjerag"
       ],
       "inPool": true
     },
@@ -45,8 +52,8 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "yak": {
-      "trait": "作战能力 <战斗中>对每名敌人首次造成伤害时使目标陷入 2秒 寒冷",
-      "eliteTrait": "作战能力 <战斗中>对每名敌人首次造成伤害时使目标陷入 4秒 寒冷",
+      "trait": "单次叠加 <获得时>【谢拉格】层数 +1 （每次触发后升级，至多叠加8层）",
+      "eliteTrait": "单次叠加 <获得时>【谢拉格】层数 +1 （每次触发后升级，至多叠加8层）",
       "bonds": [
         "kjerag",
         "steadfast"
@@ -54,8 +61,8 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "harold": {
-      "trait": "作战能力 <战斗中>【维多利亚】【谢拉格】每叠加5层，本干员攻击力 +1%",
-      "eliteTrait": "作战能力 <战斗中>【维多利亚】【谢拉格】每叠加5层，本干员攻击力 +2%",
+      "trait": "作战能力 <战斗中>【维多利亚】【谢拉格】每叠加5层，本干员攻击力 +1%；单次叠加 <获得时>自身所属盟约层数 +4 （无需激活盟约）",
+      "eliteTrait": "作战能力 <战斗中>【维多利亚】【谢拉格】每叠加5层，本干员攻击力 +2%；单次叠加 <获得时>自身所属盟约层数 +8 （无需激活盟约）",
       "bonds": [
         "victoria",
         "kjerag"
@@ -73,8 +80,8 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "degen": {
-      "trait": "作战能力 <战斗中>【卡西米尔】【谢拉格】【莱塔尼亚】每叠加6层，本干员技力自然回复速度 +0.01 /秒，生命上限 +1%",
-      "eliteTrait": "作战能力 <战斗中>【卡西米尔】【谢拉格】【莱塔尼亚】每叠加3层，本干员技力自然回复速度 +0.01 /秒，生命上限 +1%",
+      "trait": "单次叠加 <获得时>自身所属盟约层数 +8 （无需激活盟约）；持续叠加 <战斗中>部署时使自身已激活的盟约层数 +8 （每场战斗至多叠加24层）",
+      "eliteTrait": "单次叠加 <获得时>自身所属盟约层数 +16 （无需激活盟约）；持续叠加 <战斗中>部署时使自身已激活的盟约层数 +16 （每场战斗至多叠加48层）",
       "bonds": [
         "kazimierz",
         "kjerag",
@@ -121,7 +128,8 @@ window.SP_SOURCES.closure = {
       "trait": "特异化 <进入休整期时>触发身前一格的其他干员的“获得时”类效果",
       "eliteTrait": "特异化 <进入休整期时>触发身前两格的其他干员的“获得时”类效果",
       "bonds": [
-        "siracusa"
+        "siracusa",
+        "doc"
       ],
       "inPool": true
     },
@@ -194,8 +202,8 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_127_estell": {
-      "trait": "持续叠加 <战斗中>每次开启技能时使已激活的【萨尔贡】层数 +1 （每回合至多叠加2层）",
-      "eliteTrait": "持续叠加 <战斗中>每次开启技能时使已激活的【萨尔贡】层数 +2 （每回合至多叠加4层）",
+      "trait": "持续叠加 <战斗中>每次开启技能时使已激活的【萨尔贡】层数 +3 （每回合至多叠加3层）",
+      "eliteTrait": "持续叠加 <战斗中>每次开启技能时使已激活的【萨尔贡】层数 +6 （每回合至多叠加6层）",
       "bonds": [
         "sargon",
         "solo"
@@ -220,16 +228,16 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_469_indigo": {
-      "trait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】层数+2",
-      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】层数+4",
+      "trait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】层数+3",
+      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】层数+6",
       "bonds": [
         "iberia"
       ],
       "inPool": true
     },
     "char_337_utage": {
-      "trait": "单次叠加 <获得时>【不屈】层数 +4",
-      "eliteTrait": "单次叠加 <获得时>【不屈】层数 +8",
+      "trait": "整备能力 <休整期结束时>自身售出价格 +1 （自身售出价格至多为 3）",
+      "eliteTrait": "整备能力 <休整期结束时>自身售出价格 +2 （自身售出价格至多为 6）",
       "bonds": [
         "indom"
       ],
@@ -291,13 +299,14 @@ window.SP_SOURCES.closure = {
       "trait": "持续叠加 <战斗中>部署时使已激活的【阿戈尔】层数 +1 （每回合至多叠加1层）",
       "eliteTrait": "持续叠加 <战斗中>部署时使已激活的【阿戈尔】层数 +2 （每回合至多叠加2层）",
       "bonds": [
-        "egir"
+        "egir",
+        "indom"
       ],
       "inPool": true
     },
     "char_381_bubble": {
-      "trait": "持续叠加 <战斗中>每次开启技能时使已激活的【萨尔贡】【坚守】层数 +2 （每回合至多叠加4层）",
-      "eliteTrait": "持续叠加 <战斗中>每次开启技能时使已激活的【萨尔贡】【坚守】层数 +4 （每回合至多叠加8层）",
+      "trait": "持续叠加 <战斗中>每次开启技能时使已激活的【萨尔贡】【坚守】层数 +5 （每回合至多叠加5层）",
+      "eliteTrait": "持续叠加 <战斗中>每次开启技能时使已激活的【萨尔贡】【坚守】层数 +10 （每回合至多叠加10层）",
       "bonds": [
         "sargon",
         "steadfast"
@@ -357,10 +366,11 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_140_whitew": {
-      "trait": "单次叠加 <获得时>【叙拉古】层数 +2",
-      "eliteTrait": "单次叠加 <获得时>【叙拉古】层数 +4",
+      "trait": "单次叠加 <获得时>【叙拉古】层数 +3",
+      "eliteTrait": "单次叠加 <获得时>【叙拉古】层数 +6",
       "bonds": [
-        "siracusa"
+        "siracusa",
+        "solo"
       ],
       "inPool": true
     },
@@ -391,13 +401,15 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "char_103_angel": {
+      "name": "能天使",
+      "bonds": [
+        "empty"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "laterano",
-        "miracle"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "速射手"
     },
     "char_294_ayer": {
       "trait": "",
@@ -408,22 +420,23 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_308_swire": {
-      "trait": "",
-      "eliteTrait": "",
+      "trait": "整备能力 <获得时>获得一枚“盟约之币”",
+      "eliteTrait": "整备能力 <获得时>获得两枚“盟约之币”",
       "bonds": [
-        "yan",
-        "visi"
+        "yan"
       ],
-      "inPool": false
+      "inPool": true
     },
     "char_1033_swire2": {
+      "name": "琳琅诗怀雅",
+      "bonds": [
+        "yan"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "yan",
-        "invest"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "行商"
     },
     "char_263_skadi": {
       "trait": "持续叠加 <战斗中>部署时使已激活的【阿戈尔】层数 +4 （每场战斗至多叠加8层）",
@@ -503,8 +516,8 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_4026_vulpis": {
-      "trait": "整备能力 <获得时> 获得 1 次免费刷新（触发2次后升级，至多获得3次免费刷新）",
-      "eliteTrait": "整备能力 <获得时> 获得 1 次免费刷新（触发2次后升级，至多获得3次免费刷新）",
+      "trait": "单次叠加 <获得时>自身所属盟约层数 +6 （无需激活盟约）",
+      "eliteTrait": "单次叠加 <获得时>自身所属盟约层数 +12 （无需激活盟约）",
       "bonds": [
         "siracusa",
         "swift"
@@ -521,31 +534,37 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "char_4194_rmixer": {
+      "name": "信仰搅拌机",
+      "bonds": [
+        "empty"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "laterano",
-        "steadfast"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "哨戒铁卫"
     },
     "char_213_mostma": {
+      "name": "莫斯提马",
+      "bonds": [
+        "empty"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "laterano",
-        "arcane"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "扩散术师"
     },
     "char_4087_ines": {
+      "name": "伊内丝",
+      "bonds": [
+        "empty"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "visi",
-        "raid"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "先锋",
+      "subProfession": "情报官"
     },
     "char_1021_kroos2": {
       "trait": "",
@@ -556,14 +575,15 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_222_bpipe": {
+      "name": "风笛",
+      "bonds": [
+        "victoria"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "victoria",
-        "visi",
-        "indom"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "先锋",
+      "subProfession": "冲锋手"
     },
     "char_437_mizuki": {
       "trait": "作战能力 <战斗中>【阿戈尔】盟约每叠加20层，自身及周围四格干员每次造成伤害时使目标移动速度 -1% ，持续3秒",
@@ -610,33 +630,41 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_1028_texas2": {
+      "name": "缄默德克萨斯",
+      "bonds": [
+        "siracusa"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "siracusa",
-        "raid"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "处决者"
     },
     "char_136_hsguma": {
-      "trait": "",
-      "eliteTrait": "",
+      "name": "星熊",
       "bonds": [
         "yan"
       ],
-      "inPool": false
-    },
-    "char_311_mudrok": {
       "trait": "",
       "eliteTrait": "",
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "铁卫"
+    },
+    "char_311_mudrok": {
+      "name": "泥岩",
       "bonds": [
-        "solo"
+        "empty"
       ],
-      "inPool": false
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "不屈者"
     },
     "char_420_flamtl": {
-      "trait": "持续叠加 <休整期结束时>整备区每有一名干员，使已激活的【卡西米尔】【迅捷】层数 +1",
-      "eliteTrait": "持续叠加 <休整期结束时>整备区每有一名干员，使已激活的【卡西米尔】【迅捷】层数 +2",
+      "trait": "持续叠加 <休整期结束时>整备区每有一名干员，使已激活的【卡西米尔】【迅捷】层数 +2",
+      "eliteTrait": "持续叠加 <休整期结束时>整备区每有一名干员，使已激活的【卡西米尔】【迅捷】层数 +4",
       "bonds": [
         "kazimierz",
         "swift"
@@ -662,20 +690,26 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_172_svrash": {
-      "trait": "",
-      "eliteTrait": "",
+      "name": "银灰",
       "bonds": [
         "kjerag"
       ],
-      "inPool": false
-    },
-    "char_1026_gvial2": {
       "trait": "",
       "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "领主"
+    },
+    "char_1026_gvial2": {
+      "name": "百炼嘉维尔",
       "bonds": [
         "sargon"
       ],
-      "inPool": false
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "强攻手"
     },
     "char_426_billro": {
       "trait": "整备能力 <获得时>获得一件“迅捷作战粮”",
@@ -688,22 +722,26 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "char_1032_excu2": {
+      "name": "圣约送葬人",
+      "bonds": [
+        "empty"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "laterano",
-        "visi"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "收割手"
     },
     "char_4056_titi": {
+      "name": "缇缇",
+      "bonds": [
+        "sargon"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "sargon",
-        "precision"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "医疗",
+      "subProfession": "咒愈师"
     },
     "char_1040_blaze2": {
       "trait": "持续叠加 <战斗中>攻击范围内每有一名敌人触发元素损伤爆发使已激活的【炎】【维多利亚】层数 +1 （每回合至多叠加12层）",
@@ -724,8 +762,8 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "char_4010_etlchi": {
-      "trait": "作战能力 <战斗中>【灵巧】【不屈】每叠加3层，本干员攻击力 +1%",
-      "eliteTrait": "作战能力 <战斗中>【灵巧】【不屈】每叠加3层，本干员攻击力 +2%",
+      "trait": "持续叠加 <休整期结束时>使自身已激活的盟约层数 +12",
+      "eliteTrait": "持续叠加 <休整期结束时>使自身已激活的盟约层数 +24",
       "bonds": [
         "skillful",
         "indom"
@@ -733,8 +771,8 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "char_350_surtr": {
-      "trait": "持续叠加 <战斗中>每击倒一名敌人使已激活的【突袭】【不屈】层数 +4 （每回合至多叠加16层）",
-      "eliteTrait": "持续叠加 <战斗中>每击倒一名敌人使已激活的【突袭】【不屈】层数 +8 （每回合至多叠加32层）",
+      "trait": "持续叠加 <战斗中>部署时使已激活的【突袭】【不屈】层数 +4 （每回合至多叠加16层）",
+      "eliteTrait": "持续叠加 <战斗中>部署时使已激活的【突袭】【不屈】层数 +8 （每回合至多叠加32层）",
       "bonds": [
         "raid",
         "indom"
@@ -742,12 +780,15 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "char_4039_horn": {
-      "trait": "",
-      "eliteTrait": "",
+      "name": "号角",
       "bonds": [
         "victoria"
       ],
-      "inPool": false
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "要塞"
     },
     "char_202_demkni": {
       "trait": "特异化 身前一格干员若为“休整期结束时”特质，本干员的特质与其相同",
@@ -771,14 +812,13 @@ window.SP_SOURCES.closure = {
       "trait": "作战能力 <战斗中>自身被击倒或与替身发生替换时使周围八格的【阿戈尔】干员回复 5 点技力",
       "eliteTrait": "作战能力 <战斗中>自身被击倒或与替身发生替换时使周围八格的【阿戈尔】干员回复 10 点技力",
       "bonds": [
-        "egir",
-        "indom"
+        "egir"
       ],
       "inPool": true
     },
     "char_1039_thorn2": {
-      "trait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】【迅捷】层数 +12",
-      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】【迅捷】层数 +24",
+      "trait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】【迅捷】层数 +16",
+      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】【迅捷】层数 +32",
       "bonds": [
         "iberia",
         "swift"
@@ -837,10 +877,11 @@ window.SP_SOURCES.closure = {
       "inPool": false
     },
     "char_4193_lemuen": {
-      "trait": "作战能力 <战斗中>【精准】每叠加4层，本干员技力自然回复速度 +0.01 /秒",
-      "eliteTrait": "作战能力 <战斗中>【精准】每叠加2层，本干员技力自然回复速度 +0.01 /秒",
+      "trait": "作战能力 <战斗中>【精准】【迅捷】每叠加5层，本干员攻击力 +1%",
+      "eliteTrait": "作战能力 <战斗中>【精准】【迅捷】每叠加5层，本干员攻击力 +2%",
       "bonds": [
-        "precision"
+        "precision",
+        "swift"
       ],
       "inPool": true
     },
@@ -848,8 +889,7 @@ window.SP_SOURCES.closure = {
       "trait": "持续叠加 <战斗中>周围八格每有一名敌人触发元素损伤爆发使自身已激活的盟约层数 +1 （每回合至多叠加8层）",
       "eliteTrait": "持续叠加 <战斗中>周围八格每有一名敌人触发元素损伤爆发使自身已激活的盟约层数 +2 （每回合至多叠加16层）",
       "bonds": [
-        "yan",
-        "steadfast"
+        "yan"
       ],
       "inPool": true
     },
@@ -890,21 +930,26 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "char_1020_reed2": {
+      "name": "焰影苇草",
+      "bonds": [
+        "empty"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "victoria",
-        "precision"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "医疗",
+      "subProfession": "咒愈师"
     },
     "char_245_cello": {
+      "name": "塑心",
+      "bonds": [
+        "empty"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "laterano"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "辅助",
+      "subProfession": "巫役"
     },
     "char_249_mlyss": {
       "trait": "整备能力 <获得时>获得一个“变形同构体”",
@@ -924,12 +969,15 @@ window.SP_SOURCES.closure = {
       "inPool": true
     },
     "char_1041_angel2": {
+      "name": "新约能天使",
+      "bonds": [
+        "empty"
+      ],
       "trait": "",
       "eliteTrait": "",
-      "bonds": [
-        "laterano"
-      ],
-      "inPool": false
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "怪杰"
     },
     "char_4042_lumen": {
       "trait": "持续叠加 <战斗结束时>每有一名存活的我方干员，使已激活的【伊比利亚】【聚合】层数 +1",
@@ -953,7 +1001,8 @@ window.SP_SOURCES.closure = {
       "trait": "持续叠加 <休整期结束时> 本回合每消耗3资金，使已激活的【奥术】层数 +2 （每回合至多叠加18层）",
       "eliteTrait": "持续叠加 <休整期结束时> 本回合每消耗3资金，使已激活的【奥术】层数 +4 （每回合至多叠加36层）",
       "bonds": [
-        "arcane"
+        "arcane",
+        "swift"
       ],
       "inPool": true
     },
@@ -970,7 +1019,8 @@ window.SP_SOURCES.closure = {
       "trait": "持续叠加 <战斗中>每击倒一名敌人使已激活的【叙拉古】层数 +2 （每场战斗至多叠加20层） （晋升为精锐状态时，使所有【叙拉古】干员获得此效果）",
       "eliteTrait": "持续叠加 <战斗中>所有【叙拉古】干员每击倒一名敌人使已激活的【叙拉古】层数 +4 （每场战斗至多叠加40层）",
       "bonds": [
-        "siracusa"
+        "siracusa",
+        "arcane"
       ],
       "inPool": true
     },
@@ -990,8 +1040,8 @@ window.SP_SOURCES.closure = {
       "bonds": [
         "victoria"
       ],
-      "trait": "持续叠加 <休整期结束时>使已激活的【维多利亚】层数 +1",
-      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【维多利亚】层数 +2",
+      "trait": "持续叠加 <休整期结束时>使已激活的【维多利亚】层数 +3",
+      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【维多利亚】层数 +6",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1022,10 +1072,11 @@ window.SP_SOURCES.closure = {
       "name": "卡达",
       "tier": "I阶",
       "bonds": [
-        "arcane"
+        "arcane",
+        "skillful"
       ],
-      "trait": "持续叠加 <休整期结束时>使已激活的【奥术】层数 +1",
-      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【奥术】层数 +2",
+      "trait": "持续叠加 <休整期结束时>使已激活的【奥术】【灵巧】层数 +1",
+      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【奥术】【灵巧】层数 +2",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1076,8 +1127,8 @@ window.SP_SOURCES.closure = {
       "bonds": [
         "raid"
       ],
-      "trait": "作战能力 <战斗中>造成的伤害变为弱点伤害（根据敌人的防御力与法术抗性变换伤害类型）",
-      "eliteTrait": "作战能力 <战斗中>造成的伤害变为弱点伤害（根据敌人的防御力与法术抗性变换伤害类型）",
+      "trait": "作战能力 <战斗中>造成的伤害变为弱点伤害（根据敌人的防御力与法术抗性变换伤害类型），攻击力和生命上限 +25%",
+      "eliteTrait": "作战能力 <战斗中>造成的伤害变为弱点伤害（根据敌人的防御力与法术抗性变换伤害类型），攻击力和生命上限 +50%",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1108,10 +1159,11 @@ window.SP_SOURCES.closure = {
       "name": "拜松",
       "tier": "I阶",
       "bonds": [
-        "yan"
+        "yan",
+        "steadfast"
       ],
-      "trait": "单次叠加 <获得时>【炎】层数 +2",
-      "eliteTrait": "单次叠加 <获得时>【炎】层数 +4",
+      "trait": "单次叠加 <获得时>【炎】【坚守】层数 +2",
+      "eliteTrait": "单次叠加 <获得时>【炎】【坚守】层数 +4",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1127,8 +1179,8 @@ window.SP_SOURCES.closure = {
       "bonds": [
         "doc"
       ],
-      "trait": "单次叠加 <获得时>【聚合】层数 +2",
-      "eliteTrait": "单次叠加 <获得时>【聚合】层数 +4",
+      "trait": "整备能力 <售出时>下回合额外获得 1 资金",
+      "eliteTrait": "整备能力 <售出时>下回合额外获得 2 资金",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1159,10 +1211,11 @@ window.SP_SOURCES.closure = {
       "name": "陨星",
       "tier": "I阶",
       "bonds": [
-        "swift"
+        "swift",
+        "skillful"
       ],
-      "trait": "持续叠加 <战斗中>每次开启技能时使已激活的【迅捷】层数 +1 （每回合至多叠加2层）",
-      "eliteTrait": "持续叠加 <战斗中>每次开启技能时使已激活的【迅捷】层数 +2 （每回合至多叠加4层）",
+      "trait": "持续叠加 <战斗中>每次开启技能时使已激活的【迅捷】【灵巧】层数 +1 （每回合至多叠加2层）",
+      "eliteTrait": "持续叠加 <战斗中>每次开启技能时使已激活的【迅捷】【灵巧】层数 +2 （每回合至多叠加4层）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1179,8 +1232,8 @@ window.SP_SOURCES.closure = {
         "lethania",
         "solo"
       ],
-      "trait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【莱塔尼亚】层数 +1 （每回合至多叠加1层）",
-      "eliteTrait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【莱塔尼亚】层数 +2 （每回合至多叠加2层）",
+      "trait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【莱塔尼亚】层数 +2 （每回合至多叠加4层）",
+      "eliteTrait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【莱塔尼亚】层数 +4 （每回合至多叠加8层）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1194,10 +1247,11 @@ window.SP_SOURCES.closure = {
       "name": "折光",
       "tier": "II阶",
       "bonds": [
-        "lethania"
+        "lethania",
+        "precision"
       ],
-      "trait": "持续叠加 <休整期结束时>使已激活的【莱塔尼亚】层数 +4",
-      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【莱塔尼亚】层数 +8",
+      "trait": "持续叠加 <休整期结束时>使已激活的【莱塔尼亚】【精准】层数 +4",
+      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【莱塔尼亚】【精准】层数 +8",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1232,8 +1286,8 @@ window.SP_SOURCES.closure = {
         "siracusa",
         "miracle"
       ],
-      "trait": "持续叠加 <刷新时>若为本回合首次主动刷新，使已激活的【莱塔尼亚】【叙拉古】层数 +2 （此干员在整备区也生效）",
-      "eliteTrait": "持续叠加 <刷新时>若为本回合首次主动刷新，使已激活的【叙拉古】【莱塔尼亚】层数 +4 （此干员在整备区也生效）",
+      "trait": "持续叠加 <刷新时>若为本回合首次主动刷新，使已激活的【莱塔尼亚】【叙拉古】层数 +3 （此干员在整备区也生效）",
+      "eliteTrait": "持续叠加 <刷新时>若为本回合首次主动刷新，使已激活的【叙拉古】【莱塔尼亚】层数 +6 （此干员在整备区也生效）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1249,8 +1303,8 @@ window.SP_SOURCES.closure = {
       "bonds": [
         "siracusa"
       ],
-      "trait": "整备能力 <获得时>获得一次免费刷新",
-      "eliteTrait": "整备能力 <获得时>获得两次免费刷新",
+      "trait": "整备能力 <获得时>获得一次免费刷新（触发2次后升级，至多获得3次免费刷新）",
+      "eliteTrait": "整备能力 <获得时>获得一次免费刷新（触发2次后升级，至多获得3次免费刷新）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1303,8 +1357,8 @@ window.SP_SOURCES.closure = {
         "precision",
         "skillful"
       ],
-      "trait": "整备能力 <获得时>获得一件精准狙击镜",
-      "eliteTrait": "整备能力 <获得时>获得两件精准狙击镜",
+      "trait": "整备能力 <获得时>随机获得一件灵巧涡轮手套、随身身份牌或精准狙击镜",
+      "eliteTrait": "整备能力 <获得时>随机获得一件灵巧涡轮手套、随身身份牌或精准狙击镜，并再随机获得一件",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1339,7 +1393,7 @@ window.SP_SOURCES.closure = {
       ],
       "trait": "单次叠加 <获得时>获得等同于当前调度中心等级的【炎】层数",
       "eliteTrait": "单次叠加 <获得时>获得等同于当前调度中心等级两倍的【炎】层数",
-      "inPool": true,
+      "inPool": false,
       "missingData": true,
       "avatar": "__missing",
       "profession": "",
@@ -1387,7 +1441,8 @@ window.SP_SOURCES.closure = {
       "name": "真理",
       "tier": "II阶",
       "bonds": [
-        "ursus"
+        "ursus",
+        "arcane"
       ],
       "trait": "整备能力 购买价格为 1",
       "eliteTrait": "整备能力 购买价格为 1",
@@ -1406,8 +1461,8 @@ window.SP_SOURCES.closure = {
       "bonds": [
         "raid"
       ],
-      "trait": "持续叠加 <休整期结束时>使已激活的【突袭】层数 +3",
-      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【突袭】层数 +6",
+      "trait": "整备能力 售出价格为 2",
+      "eliteTrait": "整备能力 售出价格为 4",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1421,7 +1476,8 @@ window.SP_SOURCES.closure = {
       "name": "星源",
       "tier": "II阶",
       "bonds": [
-        "deputy"
+        "deputy",
+        "miracle"
       ],
       "trait": "持续叠加 <休整期结束时>使当前已激活且层数最多的盟约层数 +2 （此干员在整备区也生效）",
       "eliteTrait": "持续叠加 <休整期结束时>使当前已激活且层数最多的盟约层数 +4 （此干员在整备区也生效）",
@@ -1493,7 +1549,7 @@ window.SP_SOURCES.closure = {
       "tier": "III阶",
       "bonds": [
         "iberia",
-        "indom"
+        "skillful"
       ],
       "trait": "整备能力 <休整期结束时>自身售出价格 +1 （自身售出价格至多为4）",
       "eliteTrait": "整备能力 <休整期结束时>自身售出价格 +2 （自身售出价格至多为8）",
@@ -1548,8 +1604,8 @@ window.SP_SOURCES.closure = {
       "bonds": [
         "kjerag"
       ],
-      "trait": "单次叠加 <获得时> 【谢拉格】层数 +1 （每次触发后升级，至多叠加12层）",
-      "eliteTrait": "单次叠加 <获得时> 【谢拉格】层数 +1 （每次触发后升级，至多叠加12层）",
+      "trait": "作战能力 <战斗中>对每名敌人首次造成伤害时使目标陷入 4秒 寒冷",
+      "eliteTrait": "作战能力 <战斗中>对每名敌人首次造成伤害时使目标陷入 8秒 寒冷",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1639,7 +1695,7 @@ window.SP_SOURCES.closure = {
       ],
       "trait": "整备能力 <获得时>获得一枚“盟约之币”",
       "eliteTrait": "整备能力 <获得时>获得两枚“盟约之币”",
-      "inPool": true,
+      "inPool": false,
       "missingData": true,
       "avatar": "__missing",
       "profession": "",
@@ -1706,11 +1762,10 @@ window.SP_SOURCES.closure = {
       "name": "黑键",
       "tier": "IV阶",
       "bonds": [
-        "lethania",
-        "precision"
+        "lethania"
       ],
-      "trait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【莱塔尼亚】【精准】层数 +1 （每回合至多叠加8层）",
-      "eliteTrait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【莱塔尼亚】【精准】层数 +2 （每回合至多叠加16层）",
+      "trait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【莱塔尼亚】层数 +1 （每回合至多叠加14层）",
+      "eliteTrait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【莱塔尼亚】层数 +2 （每回合至多叠加28层）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1760,8 +1815,7 @@ window.SP_SOURCES.closure = {
       "name": "维伊",
       "tier": "IV阶",
       "bonds": [
-        "ursus",
-        "arcane"
+        "ursus"
       ],
       "trait": "作战能力 <战斗中>【乌萨斯】每叠加2层，本干员攻击速度 +1",
       "eliteTrait": "作战能力 <战斗中>【乌萨斯】每叠加1层，本干员攻击速度 +1",
@@ -1799,8 +1853,8 @@ window.SP_SOURCES.closure = {
         "sargon",
         "indom"
       ],
-      "trait": "持续叠加 <战斗中>部署时使已激活的【萨尔贡】【不屈】盟约层数+4（每回合至多叠加12层）",
-      "eliteTrait": "持续叠加 <战斗中>部署时使已激活的【萨尔贡】【不屈】盟约层数+8（每回合至多叠加24层）",
+      "trait": "持续叠加 <战斗中>部署时使已激活的【萨尔贡】【不屈】盟约层数+6（每回合至多叠加12层）",
+      "eliteTrait": "持续叠加 <战斗中>部署时使已激活的【萨尔贡】【不屈】盟约层数+12（每回合至多叠加24层）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1870,8 +1924,8 @@ window.SP_SOURCES.closure = {
       "bonds": [
         "swift"
       ],
-      "trait": "作战能力 <战斗中>【迅捷】每叠加3层，本干员攻击力 +1%",
-      "eliteTrait": "作战能力 <战斗中>【迅捷】每叠加3层，本干员攻击力 +2%",
+      "trait": "持续叠加 <休整期结束时>使已激活的【迅捷】层数 +12",
+      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【迅捷】层数 +24",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1888,8 +1942,8 @@ window.SP_SOURCES.closure = {
         "arcane",
         "precision"
       ],
-      "trait": "持续叠加 <战斗中>每次开启技能时使自身已激活的盟约层数 +4 （每场战斗至多叠加12层）",
-      "eliteTrait": "持续叠加 <战斗中>每次开启技能时使自身已激活的盟约层数 +8 （每场战斗至多叠加24层）",
+      "trait": "持续叠加 <战斗中>每次开启技能时使自身已激活的盟约层数 +4 （每场战斗至多叠加8层）",
+      "eliteTrait": "持续叠加 <战斗中>每次开启技能时使自身已激活的盟约层数 +8 （每场战斗至多叠加16层）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1973,10 +2027,11 @@ window.SP_SOURCES.closure = {
       "name": "艾丽妮",
       "tier": "V阶",
       "bonds": [
-        "iberia"
+        "iberia",
+        "solo"
       ],
-      "trait": "作战能力 <战斗中>周围12格每有一名敌人被击倒自身回复 3 点技力",
-      "eliteTrait": "作战能力 <战斗中>周围12格每有一名敌人被击倒自身回复 6 点技力",
+      "trait": "作战能力 <战斗中>【伊比利亚】每叠加2层，本干员攻击力 +1%",
+      "eliteTrait": "作战能力 <战斗中>【伊比利亚】每叠加1层，本干员攻击力 +1%",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -1993,8 +2048,8 @@ window.SP_SOURCES.closure = {
         "iberia",
         "arcane"
       ],
-      "trait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】叠加等同于场上所有干员售出价格的层数（每回合至多叠加12层）",
-      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】叠加等同于场上所有干员售出价格2倍的层数（每回合至多叠加24层）",
+      "trait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】【奥术】叠加等同于场上所有干员售出价格的层数（每回合至多叠加16层）",
+      "eliteTrait": "持续叠加 <休整期结束时>使已激活的【伊比利亚】【奥术】叠加等同于场上所有干员售出价格2倍的层数（每回合至多叠加32层）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -2048,8 +2103,8 @@ window.SP_SOURCES.closure = {
         "siracusa",
         "raid"
       ],
-      "trait": "作战能力 <战斗中>【叙拉古】【突袭】每叠加3层，本干员攻击力 +1%",
-      "eliteTrait": "作战能力 <战斗中>【叙拉古】【突袭】每叠加3层，本干员攻击力 +2%",
+      "trait": "作战能力 <战斗中>【叙拉古】【突袭】每叠加2层，本干员攻击力 +1%",
+      "eliteTrait": "作战能力 <战斗中>【叙拉古】【突袭】每叠加2层，本干员攻击力 +2%",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -2066,8 +2121,8 @@ window.SP_SOURCES.closure = {
         "invest",
         "yan"
       ],
-      "trait": "作战能力 <战斗中>【炎】【投资人】每叠加3层，本干员攻击力 +1%",
-      "eliteTrait": "作战能力 <战斗中>【炎】【投资人】每叠加3层，本干员攻击力 +2%",
+      "trait": "整备能力 <休整期结束时>使下个休整期额外获得 1 资金（此特质在整备区也生效）",
+      "eliteTrait": "整备能力 <休整期结束时>使下个休整期额外获得 2 资金（此特质在整备区也生效）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -2136,8 +2191,8 @@ window.SP_SOURCES.closure = {
         "ursus",
         "swift"
       ],
-      "trait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【乌萨斯】【迅捷】层数 +1 （每场战斗至多叠加16层）",
-      "eliteTrait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【乌萨斯】【迅捷】层数 +2 （每场战斗至多叠加32层）",
+      "trait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【乌萨斯】【迅捷】层数 +1 （每场战斗至多叠加8层）",
+      "eliteTrait": "持续叠加 <战斗中>攻击范围内每有一名敌人被击倒使已激活的【乌萨斯】【迅捷】层数 +2 （每场战斗至多叠加16层）",
       "inPool": true,
       "missingData": true,
       "avatar": "__missing",
@@ -2305,21 +2360,773 @@ window.SP_SOURCES.closure = {
       "skills": [],
       "talents": [],
       "stats": {}
+    },
+    "char_4169_caledo": {
+      "name": "镜匠",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "持续叠加 <休整期结束时>使已激活的附加盟约层数 +1",
+      "eliteTrait": "持续叠加 <休整期结束时>使已激活的附加盟约层数 +1（此干员在整备区也生效）",
+      "inPool": true,
+      "profession": "重装",
+      "subProfession": "本源铁卫",
+      "avatar": "assets/avatars/char_4169_caledo.png"
+    },
+    "char_4078_bdhkgt": {
+      "name": "截云",
+      "bonds": [
+        "yan",
+        "precision"
+      ],
+      "trait": "单次叠加 <获得时>获得等同于当前调度中心等级1倍的【炎】层数",
+      "eliteTrait": "单次叠加 <获得时>获得等同于当前调度中心等级2倍的【炎】层数",
+      "inPool": true,
+      "profession": "狙击",
+      "subProfession": "炮手",
+      "avatar": "assets/avatars/char_4078_bdhkgt.png"
+    },
+    "char_609_acguad": {
+      "name": "Sharp",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "无畏者",
+      "avatar": "assets/avatars/char_609_acguad.png"
+    },
+    "char_617_sharp2": {
+      "name": "领主·Sharp",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "领主",
+      "avatar": "assets/avatars/char_617_sharp2.png"
+    },
+    "char_612_accast": {
+      "name": "Pith",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "扩散术师",
+      "avatar": "assets/avatars/char_612_accast.png"
+    },
+    "char_613_acmedc": {
+      "name": "Touch",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "医疗",
+      "subProfession": "医师",
+      "avatar": "assets/avatars/char_613_acmedc.png"
+    },
+    "char_611_acnipe": {
+      "name": "Stormeye",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "速射手",
+      "avatar": "assets/avatars/char_611_acnipe.png"
+    },
+    "char_610_acfend": {
+      "name": "Mechanist",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "铁卫",
+      "avatar": "assets/avatars/char_610_acfend.png"
+    },
+    "char_614_acsupo": {
+      "name": "Raidian",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "辅助",
+      "subProfession": "凝滞师",
+      "avatar": "assets/avatars/char_614_acsupo.png"
+    },
+    "char_615_acspec": {
+      "name": "Misery",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "处决者",
+      "avatar": "assets/avatars/char_615_acspec.png"
+    },
+    "char_608_acpion": {
+      "name": "郁金香",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "先锋",
+      "subProfession": "尖兵",
+      "avatar": "assets/avatars/char_608_acpion.png"
+    },
+    "char_600_cpione": {
+      "name": "预备干员-先锋",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "先锋",
+      "subProfession": "尖兵",
+      "avatar": "assets/avatars/char_600_cpione.png"
+    },
+    "char_601_cguard": {
+      "name": "预备干员-近卫",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "无畏者",
+      "avatar": "assets/avatars/char_601_cguard.png"
+    },
+    "char_602_cdfend": {
+      "name": "预备干员-重装",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "铁卫",
+      "avatar": "assets/avatars/char_602_cdfend.png"
+    },
+    "char_604_ccast": {
+      "name": "预备干员-术师",
+      "bonds": [],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "中坚术师",
+      "avatar": "assets/avatars/char_604_ccast.png"
+    },
+    "char_4123_ela": {
+      "name": "艾拉",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "陷阱师",
+      "avatar": "assets/avatars/char_4123_ela.png"
+    },
+    "char_4048_doroth": {
+      "name": "多萝西",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "陷阱师",
+      "avatar": "assets/avatars/char_4048_doroth.png"
+    },
+    "char_4217_makoto": {
+      "name": "结城理",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "傀儡师",
+      "avatar": "assets/avatars/char_4217_makoto.png"
+    },
+    "char_147_shining": {
+      "name": "闪灵",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "医疗",
+      "subProfession": "医师",
+      "avatar": "assets/avatars/char_147_shining.png"
+    },
+    "char_1015_aglna2": {
+      "name": "予愿安洁莉娜",
+      "bonds": [
+        "siracusa"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "巡空者",
+      "avatar": "assets/avatars/char_1015_aglna2.png"
+    },
+    "char_2027_wang": {
+      "name": "望",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "陷阱师",
+      "avatar": "assets/avatars/char_2027_wang.png"
+    },
+    "char_1502_crosly": {
+      "name": "弑君者",
+      "bonds": [
+        "siracusa"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "处决者",
+      "avatar": "assets/avatars/char_1502_crosly.png"
+    },
+    "char_1029_yato2": {
+      "name": "麒麟R夜刀",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "处决者",
+      "avatar": "assets/avatars/char_1029_yato2.png"
+    },
+    "char_250_phatom": {
+      "name": "傀影",
+      "bonds": [
+        "victoria"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "处决者",
+      "avatar": "assets/avatars/char_250_phatom.png"
+    },
+    "char_4246_dminon": {
+      "name": "国度",
+      "bonds": [
+        "ursus"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "伏击客",
+      "avatar": "assets/avatars/char_4246_dminon.png"
+    },
+    "char_4132_ascln": {
+      "name": "阿斯卡纶",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "伏击客",
+      "avatar": "assets/avatars/char_4132_ascln.png"
+    },
+    "char_225_haak": {
+      "name": "阿",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "特种",
+      "subProfession": "怪杰",
+      "avatar": "assets/avatars/char_225_haak.png"
+    },
+    "char_003_kalts": {
+      "name": "凯尔希",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "医疗",
+      "subProfession": "医师",
+      "avatar": "assets/avatars/char_003_kalts.png"
+    },
+    "char_1050_chen3": {
+      "name": "赤刃明霄陈",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "术战者",
+      "avatar": "assets/avatars/char_1050_chen3.png"
+    },
+    "char_017_huang": {
+      "name": "煌",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "强攻手",
+      "avatar": "assets/avatars/char_017_huang.png"
+    },
+    "char_010_chen": {
+      "name": "陈",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "剑豪",
+      "avatar": "assets/avatars/char_010_chen.png"
+    },
+    "char_1043_leizi2": {
+      "name": "司霆惊蛰",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "解放者",
+      "avatar": "assets/avatars/char_1043_leizi2.png"
+    },
+    "char_4011_lessng": {
+      "name": "止颂",
+      "bonds": [
+        "lethania"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "无畏者",
+      "avatar": "assets/avatars/char_4011_lessng.png"
+    },
+    "char_4121_zuole": {
+      "name": "左乐",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "武者",
+      "avatar": "assets/avatars/char_4121_zuole.png"
+    },
+    "char_4235_thumpy": {
+      "name": "珊比",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "本源铁卫",
+      "avatar": "assets/avatars/char_4235_thumpy.png"
+    },
+    "char_2014_nian": {
+      "name": "年",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "铁卫",
+      "avatar": "assets/avatars/char_2014_nian.png"
+    },
+    "char_1052_kalts2": {
+      "name": "凯尔希·思衡托",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "医疗",
+      "avatar": "assets/avatars/char_1052_kalts2.png"
+    },
+    "char_4182_oblvns": {
+      "name": "丰川祥子",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "领主",
+      "avatar": "assets/avatars/char_4182_oblvns.png"
+    },
+    "char_2024_chyue": {
+      "name": "重岳",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "近卫",
+      "subProfession": "斗士",
+      "avatar": "assets/avatars/char_2024_chyue.png"
+    },
+    "char_1044_hsgma2": {
+      "name": "斩业星熊",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "重装",
+      "subProfession": "驭法铁卫",
+      "avatar": "assets/avatars/char_1044_hsgma2.png"
+    },
+    "char_4117_ray": {
+      "name": "莱伊",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "猎手",
+      "avatar": "assets/avatars/char_4117_ray.png"
+    },
+    "char_1013_chen2": {
+      "name": "假日威龙陈",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "散射手",
+      "avatar": "assets/avatars/char_1013_chen2.png"
+    },
+    "char_1035_wisdel": {
+      "name": "维什戴尔",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "投掷手",
+      "avatar": "assets/avatars/char_1035_wisdel.png"
+    },
+    "char_362_saga": {
+      "name": "嵯峨",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "先锋",
+      "subProfession": "尖兵",
+      "avatar": "assets/avatars/char_362_saga.png"
+    },
+    "char_112_siege": {
+      "name": "推进之王",
+      "bonds": [
+        "victoria"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "先锋",
+      "subProfession": "尖兵",
+      "avatar": "assets/avatars/char_112_siege.png"
+    },
+    "char_4138_narant": {
+      "name": "娜仁图亚",
+      "bonds": [
+        "sargon"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "回环射手",
+      "avatar": "assets/avatars/char_4138_narant.png"
+    },
+    "char_1048_orchd2": {
+      "name": "焰狐龙梓兰",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "avatar": "assets/avatars/char_1048_orchd2.png"
+    },
+    "char_340_shwaz": {
+      "name": "黑",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "avatar": "assets/avatars/char_340_shwaz.png"
+    },
+    "char_456_ash": {
+      "name": "灰烬",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "速射手",
+      "avatar": "assets/avatars/char_456_ash.png"
+    },
+    "char_2012_typhon": {
+      "name": "提丰",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "攻城手",
+      "avatar": "assets/avatars/char_2012_typhon.png"
+    },
+    "char_197_poca": {
+      "name": "早露",
+      "bonds": [
+        "ursus"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "攻城手",
+      "avatar": "assets/avatars/char_197_poca.png"
+    },
+    "char_300_phenxi": {
+      "name": "菲亚梅塔",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "狙击",
+      "subProfession": "炮手",
+      "avatar": "assets/avatars/char_300_phenxi.png"
+    },
+    "char_479_sleach": {
+      "name": "琴柳",
+      "bonds": [
+        "victoria"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "先锋",
+      "subProfession": "执旗手",
+      "avatar": "assets/avatars/char_479_sleach.png"
+    },
+    "char_248_mgllan": {
+      "name": "麦哲伦",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "辅助",
+      "subProfession": "召唤师",
+      "avatar": "assets/avatars/char_248_mgllan.png"
+    },
+    "char_4152_morphs": {
+      "name": "莫菲丝",
+      "bonds": [
+        "victoria"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "塑灵术师",
+      "avatar": "assets/avatars/char_4152_morphs.png"
+    },
+    "char_450_necras": {
+      "name": "死芒",
+      "bonds": [
+        "victoria"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "塑灵术师",
+      "avatar": "assets/avatars/char_450_necras.png"
+    },
+    "char_4212_nasti": {
+      "name": "娜斯提",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "辅助",
+      "subProfession": "工匠",
+      "avatar": "assets/avatars/char_4212_nasti.png"
+    },
+    "char_2023_ling": {
+      "name": "令",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "辅助",
+      "subProfession": "召唤师",
+      "avatar": "assets/avatars/char_2023_ling.png"
+    },
+    "char_4195_radian": {
+      "name": "电弧",
+      "bonds": [
+        "ursus"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "辅助",
+      "subProfession": "召唤师",
+      "avatar": "assets/avatars/char_4195_radian.png"
+    },
+    "char_2013_cerber": {
+      "name": "刻俄柏",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "中坚术师",
+      "avatar": "assets/avatars/char_2013_cerber.png"
+    },
+    "char_4229_aphris": {
+      "name": "谬因",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "轰击术师",
+      "avatar": "assets/avatars/char_4229_aphris.png"
+    },
+    "char_134_ifrit": {
+      "name": "伊芙利特",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "轰击术师",
+      "avatar": "assets/avatars/char_134_ifrit.png"
+    },
+    "char_377_gdglow": {
+      "name": "澄闪",
+      "bonds": [
+        "victoria"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "驭械术师",
+      "avatar": "assets/avatars/char_377_gdglow.png"
+    },
+    "char_4080_lin": {
+      "name": "林",
+      "bonds": [
+        "yan"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "阵法术师",
+      "avatar": "assets/avatars/char_4080_lin.png"
+    },
+    "char_4141_marcil": {
+      "name": "玛露西尔",
+      "bonds": [
+        "empty"
+      ],
+      "trait": "",
+      "eliteTrait": "",
+      "inPool": false,
+      "profession": "术师",
+      "subProfession": "扩散术师",
+      "avatar": "assets/avatars/char_4141_marcil.png"
     }
   },
   "bondLibrary": {
     "kjerag": {
       "name": "谢拉格",
       "icon": "icon_kjeragship",
-      "summary": "伤害提升；对寒冷、冻结目标额外提升。每 100 层获得 1 件不融冰。",
+      "summary": "【谢拉格】干员伤害提升至125%，对寒冷和冻结敌人额外提升至(135+1×层数)%；每叠加100层获得一件谢拉格不融冰；6名不同谢拉格干员时，每25秒吹过一阵寒风。",
       "effects": [
         {
           "need": "3",
-          "text": "谢拉格干员造成的伤害提升；对寒冷 / 冻结敌人获得额外提升（受层数影响）。每叠加 100 层，获得 1 件「谢拉格不融冰」。"
+          "text": "【谢拉格】干员伤害提升至125%，对寒冷和冻结敌人额外提升至(135+1×层数)%\n<每叠加100层>获得一件谢拉格不融冰"
         },
         {
           "need": "6",
-          "text": "战斗开始时召唤雪山巨人；每 25 秒寒风使敌人寒冷。强，但会挤掉主 C 和装备位，本攻略不追。"
+          "text": "战场上每25秒吹过一阵寒风，使场上的敌人受到寒冷（寒冷时间受层数影响）"
         }
       ],
       "tag": "核心",
@@ -2331,15 +3138,15 @@ window.SP_SOURCES.closure = {
     "swift": {
       "name": "迅捷",
       "icon": "icon_swiftship",
-      "summary": "技能结束时概率回复 12 点技力；40 层后所有干员额外回复 15 点。",
+      "summary": "【迅捷】干员技能结束时有(20+0.35×层数)%概率立刻回复12点技力；达到40层后所有干员额外回复15点。",
       "effects": [
         {
           "need": "2",
-          "text": "迅捷干员技能结束时有概率立刻回复 12 点技力（受层数影响）。"
+          "text": "【迅捷】干员技能结束时有(20+0.35×层数)%概率立刻回复12点技力"
         },
         {
           "need": "40",
-          "text": "所有干员技能结束时有等概率额外回复 15 点技力。"
+          "text": "所有干员技能结束时有等概率额外回复15点技力"
         }
       ],
       "tag": "推荐",
@@ -2351,15 +3158,15 @@ window.SP_SOURCES.closure = {
     "skillful": {
       "name": "灵巧",
       "icon": "icon_skillfulship",
-      "summary": "灵巧干员及周围 4 格攻速提升；40 层后变周围 8 格。",
+      "summary": "【灵巧】干员及周围4格的干员攻击速度+(10+1×层数)；达到40层后生效范围变为周围8格。",
       "effects": [
         {
           "need": "2",
-          "text": "灵巧干员及周围 4 格干员攻击速度提升（受层数影响）。"
+          "text": "【灵巧】干员及周围4格的干员攻击速度+(10+1×层数)"
         },
         {
           "need": "40",
-          "text": "生效范围变为灵巧干员周围 8 格。"
+          "text": "生效范围变为【灵巧】干员周围8格"
         }
       ],
       "tag": "推荐",
@@ -2371,15 +3178,15 @@ window.SP_SOURCES.closure = {
     "arcane": {
       "name": "奥术",
       "icon": "icon_arcaneship",
-      "summary": "额外法术伤害；3 人后敌人法抗降低，隐匿失效。",
+      "summary": "【奥术】干员造成伤害时额外附加(20+0.4×层数)%攻击力的法术伤害；3名不同奥术干员时敌人法术抗性降低，隐匿失效。",
       "effects": [
         {
           "need": "2",
-          "text": "奥术干员造成伤害时，额外附加一次一定攻击力的法术伤害（受层数影响）。"
+          "text": "【奥术】干员造成伤害时额外附加一次(20+0.4×层数)%攻击力的法术伤害"
         },
         {
           "need": "3",
-          "text": "场上所有敌人每次受到伤害时法术抗性降低；奥术干员攻击范围内敌人隐匿失效。"
+          "text": "场上所有敌人每次受到伤害时法术抗性-1（至多(-30-0.05×层数)）；【奥术】干员攻击范围内的敌人隐匿效果失效"
         }
       ],
       "tag": "推荐",
@@ -2391,11 +3198,11 @@ window.SP_SOURCES.closure = {
     "empty": {
       "name": "协防干员",
       "icon": "icon_emptyship",
-      "summary": "全队物理 / 法术伤害 -20%；协防干员伤害提升。",
+      "summary": "所有干员受到的物理和法术伤害-20%；【协防干员】伤害提升至120%，精锐提升至140%。",
       "effects": [
         {
           "need": "2",
-          "text": "所有干员受到的物理和法术伤害 -20%；协防干员伤害提升至 120%，精锐 140%。"
+          "text": "所有干员受到的物理和法术伤害-20%；【协防干员】伤害提升至120%，精锐【协防干员】造成伤害提升至140%"
         }
       ],
       "tag": "可选",
@@ -2406,15 +3213,15 @@ window.SP_SOURCES.closure = {
     "steadfast": {
       "name": "坚守",
       "icon": "icon_steadship",
-      "summary": "全队生命提升；3 人后分摊伤害。",
+      "summary": "所有干员生命值+(25+1.2×层数)%；3名不同坚守干员时分摊伤害并反伤。",
       "effects": [
         {
           "need": "2",
-          "text": "所有干员生命值提升（受层数影响）。"
+          "text": "所有干员生命值+(25+1.2×层数)%"
         },
         {
           "need": "3",
-          "text": "非坚守干员受到伤害的 40% 由所有坚守干员平均承担；坚守干员受击时反伤并施加脆弱。"
+          "text": "场上非【坚守】干员受到伤害时，所受伤害的40%由【坚守】干员平均承担；【坚守】干员受到伤害时，伤害来源受到(850+10×层数)点法术伤害（每0.2秒至多触发1次）和持续5秒的40%的脆弱效果"
         }
       ],
       "tag": "可选",
@@ -2426,15 +3233,15 @@ window.SP_SOURCES.closure = {
     "precision": {
       "name": "精准",
       "icon": "icon_preciship",
-      "summary": "攻击力提升；3 人后远程无视部分防御 / 法抗。",
+      "summary": "【精准】干员攻击力+(10+1.2×层数)%；3名不同精准干员时范围扩到所有远程干员，并无视30%防御和法抗。",
       "effects": [
         {
           "need": "2",
-          "text": "精准干员攻击力提升（受层数影响）。"
+          "text": "【精准】干员攻击力+(10+1.2×层数)%"
         },
         {
           "need": "3",
-          "text": "生效范围变为精准干员和所有远程干员，攻击无视一定防御力和法术抗性。"
+          "text": "生效范围变为【精准】干员和所有远程干员，且攻击无视30%防御力和法术抗性"
         }
       ],
       "tag": "可选",
@@ -2446,15 +3253,15 @@ window.SP_SOURCES.closure = {
     "miracle": {
       "name": "奇迹",
       "icon": "icon_miraship",
-      "summary": "刷新概率免费；100 层后保底当前等级干员。",
+      "summary": "刷新调度中心时有(18+0.25×层数)%概率不消耗资金；首次到达100层时保底当前等级干员。整备区的奇迹干员也可激活。",
       "effects": [
         {
           "need": "2",
-          "text": "刷新调度中心时，有概率使下次刷新不消耗资金（受层数影响）。"
+          "text": "刷新调度中心时，有(18+0.25×层数)%概率使下次刷新不消耗资金。整备区的【奇迹】干员也可用于激活盟约"
         },
         {
           "need": "100",
-          "text": "调度中心刷新时至少出现一名等同于当前调度中心等级的干员。"
+          "text": "调度中心刷新时至少出现一名等同于当前调度中心等级的干员"
         }
       ],
       "tag": "经济",
@@ -2466,11 +3273,15 @@ window.SP_SOURCES.closure = {
     "invest": {
       "name": "投资人",
       "icon": "icon_investship",
-      "summary": "「获得时」特质触发 2 次；100 层后 3 次。",
+      "summary": "干员的“获得时”类特质每次触发2次；达到100层后触发3次。整备区的投资人干员也可激活。",
       "effects": [
         {
           "need": "3",
-          "text": "干员的「获得时」类特质每次触发 2 次；达到 100 层后触发 3 次。"
+          "text": "干员的“获得时”类特质每次触发2次。整备区的【投资人】干员也可用于激活盟约"
+        },
+        {
+          "need": "100",
+          "text": "“获得时”类特质每次触发3次"
         }
       ],
       "tag": "经济",
@@ -2482,15 +3293,15 @@ window.SP_SOURCES.closure = {
     "victoria": {
       "name": "维多利亚",
       "icon": "icon_victoriaship",
-      "summary": "装备伤害提升；每 25 层给维式重锤。",
+      "summary": "携带装备的【维多利亚】干员伤害提升至(125+0.8×层数)%；每叠加25层获得一件维式重锤；6名不同维多利亚干员时，每件装备攻击力+40%，进阶装备+80%。",
       "effects": [
         {
           "need": "3",
-          "text": "携带装备的维多利亚干员造成伤害提升；每叠加 25 层获得 1 件维式重锤。"
+          "text": "携带装备的【维多利亚】干员伤害提升至(125+0.8×层数)%\n<每叠加25层>获得一件带有随机特殊效果的维式重锤"
         },
         {
           "need": "6",
-          "text": "维多利亚干员每携带 1 件装备攻击力提升；进阶装备额外提升。"
+          "text": "【维多利亚】干员每携带1件装备攻击力+40%，携带进阶装备改为+80%"
         }
       ],
       "tag": "挂件",
@@ -2502,15 +3313,15 @@ window.SP_SOURCES.closure = {
     "kazimierz": {
       "name": "卡西米尔",
       "icon": "icon_kazimierzship",
-      "summary": "部署时卡西米尔攻击力提升；6 人真实伤害。",
+      "summary": "每次有干员部署时【卡西米尔】干员攻击力+20%（至多+(50+1×层数)%）；6名不同卡西米尔干员时，地面干员被击倒会离场并召唤整备区干员，攻击附带55%真实伤害。",
       "effects": [
         {
           "need": "3",
-          "text": "每次有干员部署时，卡西米尔干员攻击力提升，持续至战斗结束（上限受层数影响）。"
+          "text": "每次有干员部署时【卡西米尔】干员攻击力+20%（至多+(50+1×层数)%），持续至战斗结束"
         },
         {
           "need": "6",
-          "text": "卡西米尔地面干员被击倒时召唤整备区最右侧卡西米尔；开技能 / 部署后 30 秒攻击附带 65% 真实伤害。"
+          "text": "【卡西米尔】地面干员被击倒时离场并召唤整备区最右侧【卡西米尔】干员加入战斗（不改变当前盟约的激活状态）；【卡西米尔】干员开启技能或部署后30秒内攻击时附带攻击力55%的真实伤害"
         }
       ],
       "tag": "挂件",
@@ -2522,15 +3333,15 @@ window.SP_SOURCES.closure = {
     "lethania": {
       "name": "莱塔尼亚",
       "icon": "icon_lethaniaship",
-      "summary": "干员和召唤物攻击力提升；击杀召唤小节。",
+      "summary": "【莱塔尼亚】干员和召唤物攻击力+(30+1×层数)%，击倒敌人时召唤“一个小节”；6名不同莱塔尼亚干员时概率改为召唤“一个乐部”。",
       "effects": [
         {
           "need": "3",
-          "text": "莱塔尼亚干员和召唤物攻击力提升；敌方被击倒时在附近召唤「一个小节」。"
+          "text": "【莱塔尼亚】干员和召唤物攻击力+(30+1×层数)%，场上敌人被击倒时在附近召唤“一个小节”（场上最多存在10个）"
         },
         {
           "need": "6",
-          "text": "召唤物上限提升；概率召唤「一个乐部」，给莱塔尼亚干员加攻速。"
+          "text": "召唤“一个小节”时(30+0.1×层数)%概率改为召唤“一个乐部”，在场时使【莱塔尼亚】干员攻速+20；场上【莱塔尼亚】召唤物上限提升至20；场上我方干员被击倒时会额外召唤“一个小节”"
         }
       ],
       "tag": "挂件",
@@ -2542,11 +3353,11 @@ window.SP_SOURCES.closure = {
     "mani": {
       "name": "调和",
       "icon": "icon_maniship",
-      "summary": "核心盟约激活人数 +1，调和干员享受核心盟约效果。",
+      "summary": "激活时使场上核心盟约的激活人数+1，【调和】干员享受已激活核心盟约的效果。",
       "effects": [
         {
           "need": "1",
-          "text": "激活时使场上核心盟约的激活人数 +1；调和干员享受已激活核心盟约的效果。"
+          "text": "激活时可以使场上核心盟约的激活人数+1，【调和】干员享受已激活的核心盟约的效果"
         }
       ],
       "tag": "外援",
@@ -2557,15 +3368,15 @@ window.SP_SOURCES.closure = {
     "doc": {
       "name": "聚合",
       "icon": "icon_docship",
-      "summary": "范围内友方回血 / 回元素损伤；3 人给庇护。",
+      "summary": "【聚合】干员攻击范围内的我方单位每秒回复生命和元素损伤；3名聚合干员时范围内干员获得庇护。",
       "effects": [
         {
           "need": "2",
-          "text": "聚合干员攻击范围内的我方单位每秒回复生命和元素损伤（受层数影响）。"
+          "text": "【聚合】干员攻击范围内的我方单位每秒回复攻击力(16+0.12×层数)%的生命值和攻击力(8+0.06×层数)%的元素损伤"
         },
         {
           "need": "3",
-          "text": "聚合干员攻击范围内的所有干员获得庇护（受层数影响）。"
+          "text": "【聚合】干员攻击范围内的所有干员获得(15+0.08×层数)%的庇护"
         }
       ],
       "tag": "可选",
@@ -2577,11 +3388,15 @@ window.SP_SOURCES.closure = {
     "ursus": {
       "name": "乌萨斯",
       "icon": "icon_ursusship",
-      "summary": "攻击力和生命提升；击倒叠加临时层数；6 谢减伤并灼烧阻挡者。",
+      "summary": "【乌萨斯】干员攻击力+(35+0.75×层数)%、生命值+(10+0.3×层数)%，击倒时叠加2层临时层数；6名不同乌萨斯干员时伤害转为生命流失，阻挡期间造成法术伤害，临时层数提升至4层。",
       "effects": [
         {
-          "need": "—",
-          "text": "攻击力和生命提升；击倒叠加临时层数；6 谢减伤并灼烧阻挡者。"
+          "need": "3",
+          "text": "【乌萨斯】干员攻击力+(35+0.75×层数)%，生命值+(10+0.3×层数)%，【乌萨斯】干员击倒其他单位时为【乌萨斯】叠加2层临时层数"
+        },
+        {
+          "need": "6",
+          "text": "【乌萨斯】干员受到伤害的(15+0.05×层数)%转化为10秒的生命流失，当伤害来源被击倒时不再流失生命；阻挡敌人期间，敌人每秒受到相当于攻击力(50+0.25×层数)%的法术伤害；【乌萨斯】干员击倒其他单位时叠加的临时层数提升至4层"
         }
       ],
       "tag": "盟约",
@@ -2593,11 +3408,15 @@ window.SP_SOURCES.closure = {
     "iberia": {
       "name": "伊比利亚",
       "icon": "icon_iberiaship",
-      "summary": "伤害附带持续法术伤害；6 谢减速、增伤并弹射。",
+      "summary": "【伊比利亚】干员或炼金单元造成伤害时附加持续法术伤害；6名不同伊比利亚干员时该伤害翻倍、减速并概率弹射。",
       "effects": [
         {
-          "need": "—",
-          "text": "伤害附带持续法术伤害；6 谢减速、增伤并弹射。"
+          "need": "3",
+          "text": "【伊比利亚】干员或炼金单元每次造成伤害时，使目标每秒受到(11+0.06×层数)%攻击力（至多叠加10次）的持续法术伤害，持续10秒"
+        },
+        {
+          "need": "6",
+          "text": "【伊比利亚】干员或炼金单元造成伤害时附带的持续法术伤害提升至2倍，并使目标移动速度-4%（至多-80%），持续10秒；【伊比利亚】干员或炼金单元每次造成伤害时有20%概率弹射到周围一定范围内的敌人造成300%攻击力的法术伤害"
         }
       ],
       "tag": "盟约",
@@ -2609,28 +3428,35 @@ window.SP_SOURCES.closure = {
     "yan": {
       "name": "炎",
       "icon": "icon_yanship",
-      "summary": "【炎】干员攻击力提升（受层数影响）",
+      "summary": "【炎】干员攻击力+(23+0.9×层数)%；在场 6 名不同炎干员时，攻击附带元素损伤，并加快全场敌人的元素损伤恢复。",
       "effects": [
         {
-          "need": "3 / 6 / 9",
-          "text": "【炎】干员攻击力提升（受层数影响）\n<在场6名不同【炎】干员>战斗开始时召唤可自主行动的“炎佑”，其攻击力生命值分别为开战时【炎】干员攻击力生命值总和的30%，“炎佑”同时攻击3个目标，可使用“祛恶之焰”，攻击时附带攻击力一定比例的灼燃损伤且周围敌人受到一定比例的元素脆弱\n<在场9名不同【炎】干员>改为召唤2只“炎佑”，攻击力提升至1.5倍，受到的伤害-90%"
+          "need": "3",
+          "text": "【炎】干员攻击力+(23+0.9×层数)%"
+        },
+        {
+          "need": "6",
+          "text": "战斗开始时，【炎】干员每次攻击时造成攻击力20%的随机元素损伤；全场敌人元素损伤恢复速度增加(80+1.5×层数)%"
         }
       ],
       "tag": "盟约",
       "thresholds": [
         3,
-        6,
-        9
+        6
       ]
     },
     "sargon": {
       "name": "萨尔贡",
       "icon": "icon_sargonship",
-      "summary": "【萨尔贡】干员开启技能时，所有【萨尔贡】干员攻击速度提升（有上限），持续一定时间（受层数影响，每层持续时间独立计算）",
+      "summary": "【萨尔贡】干员开启技能时，所有萨尔贡干员攻击速度+12（至多+300），持续(5+0.22×层数)秒；6名不同萨尔贡干员时，开技能在攻击范围内制造流沙地面。",
       "effects": [
         {
-          "need": "3 / 6",
-          "text": "【萨尔贡】干员开启技能时，所有【萨尔贡】干员攻击速度提升（有上限），持续一定时间（受层数影响，每层持续时间独立计算）\n<在场6名不同【萨尔贡】干员>开启技能还会为所有【萨尔贡】干员提供等持续时间的攻击力（有上限）\n选择策略【娜仁图亚】时，<在场6名不同【萨尔贡】干员>的效果会有所改变"
+          "need": "3",
+          "text": "【萨尔贡】干员开启技能时，所有【萨尔贡】干员攻击速度+12（至多+300），持续(5+0.22×层数)秒"
+        },
+        {
+          "need": "6",
+          "text": "【萨尔贡】干员每次开启技能时，在攻击范围内制造一个流沙地面。位于流沙地面上的敌人受到(20+0.025×层数)%的迟钝效果，每5秒造成一次(5000+25×层数)点法术伤害并束缚1秒；【萨尔贡】干员技能持续期间，攻击范围内的流沙地面使敌人的迟钝效果变为2倍，每秒受到(1200+8×层数)点法术伤害"
         }
       ],
       "tag": "盟约",
@@ -2642,11 +3468,23 @@ window.SP_SOURCES.closure = {
     "laterano": {
       "name": "拉特兰",
       "icon": "icon_lateranoship",
-      "summary": "【拉特兰】干员开启技能获得的弹药量提升（受层数影响）",
+      "summary": "规程这一季的盟约表没有收录拉特兰。",
+      "effects": [],
+      "tag": "盟约",
+      "thresholds": []
+    },
+    "egir": {
+      "name": "阿戈尔",
+      "icon": "icon_egirship",
+      "summary": "【阿戈尔】干员生命值+(35+1×层数)%，战斗开始时吞噬身前一格干员；6名不同阿戈尔干员时，前3名首次被击倒立刻复活。",
       "effects": [
         {
-          "need": "3 / 6",
-          "text": "【拉特兰】干员开启技能获得的弹药量提升（受层数影响）\n<在场6名不同【拉特兰】干员>【拉特兰】干员每消耗1发弹药，所有【拉特兰】干员攻击力提升（有上限）"
+          "need": "3",
+          "text": "【阿戈尔】干员生命值+(35+1×层数)%。战斗开始时【阿戈尔】干员依次吞噬身前一格干员造成5000点物理伤害并获得其基础攻击力和阻挡数，并叠加等于被吞噬者等阶的盟约层数（【阿戈尔】之间优先对更靠左和靠上的干员发起吞噬）"
+        },
+        {
+          "need": "6",
+          "text": "前3名【阿戈尔】干员首次被击倒时立刻复活"
         }
       ],
       "tag": "盟约",
@@ -2655,30 +3493,18 @@ window.SP_SOURCES.closure = {
         6
       ]
     },
-    "egir": {
-      "name": "阿戈尔",
-      "icon": "icon_egirship",
-      "summary": "【阿戈尔】干员生命值提升（受层数影响）",
-      "effects": [
-        {
-          "need": "3 / 5",
-          "text": "【阿戈尔】干员生命值提升（受层数影响）\n战斗开始时，【阿戈尔】干员会吞噬身前一格干员对其造成5000点物理伤害并获得其基础攻击力和阻挡数，使【阿戈尔】叠加等于被吞噬者等阶的盟约层数（【阿戈尔】之间优先更靠左和靠上的干员发起吞噬）\n<在场5名不同【阿戈尔】干员>前3名【阿戈尔】干员首次被击倒时立刻复活"
-        }
-      ],
-      "tag": "盟约",
-      "thresholds": [
-        3,
-        5
-      ]
-    },
     "siracusa": {
       "name": "叙拉古",
       "icon": "icon_siracusaship",
-      "summary": "【叙拉古】干员部署后攻击速度提升，持续一定时间（受层数影响）",
+      "summary": "【叙拉古】干员部署后攻击速度+(25+0.8×层数)，持续(32+0.4×层数)秒；6名不同叙拉古干员时，部署后进入等时长隐匿，隐匿期间及脱离后10秒内有3%概率造成真实伤害并恐惧。",
       "effects": [
         {
-          "need": "3 / 6",
-          "text": "【叙拉古】干员部署后攻击速度提升，持续一定时间（受层数影响）\n<在场6名不同【叙拉古】干员>【叙拉古】干员部署后进入等时长的隐匿状态，【叙拉古】干员隐匿状态下和脱离隐匿10秒内对敌人攻击时有3%的概率造成一定真实伤害（受层数影响）并恐惧3秒"
+          "need": "3",
+          "text": "【叙拉古】干员部署后攻击速度+(25+0.8×层数)，持续(32+0.4×层数)秒"
+        },
+        {
+          "need": "6",
+          "text": "【叙拉古】干员部署后还会进入等时长的隐匿状态，在隐匿状态和脱离隐匿10秒内对敌人攻击时有3%概率造成(5000+50×层数)点真实伤害并恐惧目标3秒"
         }
       ],
       "tag": "盟约",
@@ -2690,11 +3516,15 @@ window.SP_SOURCES.closure = {
     "deputy": {
       "name": "助力",
       "icon": "icon_deputship",
-      "summary": "所有干员防御力提升（受层数影响），再部署时间减少",
+      "summary": "所有干员防御力+(15+1.2×层数)%，再部署时间-30%；休整期结束时已激活盟约层数+2，3名不同助力干员时改为+4。",
       "effects": [
         {
-          "need": "2 / 3",
-          "text": "所有干员防御力提升（受层数影响），再部署时间减少\n休整期结束时，使当前所有已激活盟约层数+2\n<在场3名不同【助力】干员>改为层数+4"
+          "need": "2",
+          "text": "所有干员防御力+(15+1.2×层数)%，再部署时间-30%。休整期结束时，使当前所有已激活的盟约层数+2"
+        },
+        {
+          "need": "3",
+          "text": "改为层数+4"
         }
       ],
       "tag": "盟约",
@@ -2706,11 +3536,19 @@ window.SP_SOURCES.closure = {
     "visi": {
       "name": "远见",
       "icon": "icon_visiship",
-      "summary": "<每叠加10层>获得一次2资金",
+      "summary": "每叠加10层获得一次2资金；首次到达80层、150层时，远见干员购买价格各永久-1。整备区的远见干员也可激活。",
       "effects": [
         {
           "need": "2",
-          "text": "<每叠加10层>获得一次2资金\n<首次达到80层>所有【远见】干员购买价格永久-1资金\n<首次达到150层>以上效果改为调度中心内所有干员的购买价格永久-1资金（整备区的【远见】干员也可用于激活盟约）"
+          "text": "<每叠加10层>获得一次2资金。整备区的【远见】干员也可用于激活盟约"
+        },
+        {
+          "need": "80",
+          "text": "首次到达80层时，所有【远见】干员购买价格永久-1资金"
+        },
+        {
+          "need": "150",
+          "text": "首次到达150层时，所有【远见】干员购买价格额外永久-1资金"
         }
       ],
       "tag": "盟约",
@@ -2721,26 +3559,35 @@ window.SP_SOURCES.closure = {
     "raid": {
       "name": "突袭",
       "icon": "icon_raidship",
-      "summary": "【突袭】干员10秒内未进行攻击或技能就绪时，若范围内没有敌人，则保留技力立即再部署至一名地面敌人周围，期间攻击力和生命值提升（受层数影响）",
+      "summary": "【突袭】干员空闲再部署时攻击力和生命值+(25+1×层数)%；达到50层后所有干员攻击速度+50。",
       "effects": [
         {
           "need": "2",
-          "text": "【突袭】干员10秒内未进行攻击或技能就绪时，若范围内没有敌人，则保留技力立即再部署至一名地面敌人周围，期间攻击力和生命值提升（受层数影响）\n<达到50层>所有干员攻击速度+50"
+          "text": "【突袭】干员10秒内未进行攻击或技能就绪时，若范围内没有敌人，则保留技力立即再部署至一名地面敌人周围，期间攻击力和生命值+(25+1×层数)%"
+        },
+        {
+          "need": "50",
+          "text": "所有干员攻击速度+50"
         }
       ],
       "tag": "盟约",
       "thresholds": [
-        2
+        2,
+        50
       ]
     },
     "indom": {
       "name": "不屈",
       "icon": "icon_indomship",
-      "summary": "地面干员被击倒时，有概率立即重新部署（受层数影响）",
+      "summary": "地面干员被击倒时有(18+0.4×层数)%概率立刻重新部署；3名不同不屈干员时，被击倒使场上所有干员技力+5。",
       "effects": [
         {
-          "need": "2 / 3",
-          "text": "地面干员被击倒时，有概率立即重新部署（受层数影响）\n<在场3名不同【不屈】干员>地面干员被击倒时使场上所有干员技力+5"
+          "need": "2",
+          "text": "地面干员被击倒时，有(18+0.4×层数)%概率立刻重新部署"
+        },
+        {
+          "need": "3",
+          "text": "地面干员被击倒时使场上所有干员技力+5"
         }
       ],
       "tag": "盟约",
@@ -2767,11 +3614,15 @@ window.SP_SOURCES.closure = {
     "sunt": {
       "name": "绝技",
       "icon": "icon_suntship",
-      "summary": "<在场2名精锐状态的干员>精锐状态的干员攻击力+30%",
+      "summary": "在场2名精锐干员时攻击力+30%；在场5名精锐干员时技力消耗-30%。所有干员的精锐状态都可激活。",
       "effects": [
         {
-          "need": "2 / 5",
-          "text": "<在场2名精锐状态的干员>精锐状态的干员攻击力+30%\n<在场5名精锐状态的干员>精锐状态的干员技力消耗-30%\n（所有干员的精锐状态均可激活本盟约）"
+          "need": "2",
+          "text": "精锐状态的干员攻击力+30%（所有干员的精锐状态均可激活盟约）"
+        },
+        {
+          "need": "5",
+          "text": "精锐状态的干员技力消耗-30%"
         }
       ],
       "tag": "盟约",
@@ -3260,7 +4111,7 @@ window.SP_SOURCES.closure = {
       "name": "复奏",
       "icon": "assets/strategies/st44.webp",
       "kind": "passive",
-      "initialHp": 24,
+      "initialHp": 18,
       "unlock": "通关时的结算阵容中，包含任意2名【奇迹】干员解锁",
       "effect": "【二重奏】 被动效果 ：每回合首次晋升精锐干员时，获得1次额外的晋升奖励",
       "source": "https://closure.wiki/zh-cn/stronghold-protocol/3#strategies",
@@ -3383,7 +4234,7 @@ window.SP_SOURCES.closure = {
       "kind": "passive",
       "initialHp": 23,
       "unlock": "累计获得50名【谢拉格】干员解锁",
-      "effect": "【不融信念】 被动效果 ：在第4、7、10、13回合进入休整期时获得1个 <谢拉格不融冰> <谢拉格不融冰>：造成伤害时有12%概率对目标施加1.5秒的 寒冷 <在场6名不同【谢拉格】干员> 效果替换为战场上每25秒吹过一阵寒风使敌人受到寒冷效果",
+      "effect": "【不融信念】 被动效果 ：在第4、7、10、13回合进入休整期时获得1名干员 <耶拉> <在场6名不同【谢拉格】干员> 效果替换为战斗开始时召唤可自主行动的雪山巨人，其攻击力和生命值随谢拉格层数提升而提升。雪山巨人基础生命33000、攻击1500、阻挡数5，技能技力14，每叠加1层提升一次攻击力和生命值",
       "source": "https://closure.wiki/zh-cn/stronghold-protocol/3#strategies",
       "sourceName": "可露希尔Wiki"
     },
@@ -3405,7 +4256,7 @@ window.SP_SOURCES.closure = {
       "kind": "passive",
       "initialHp": 26,
       "unlock": "累计获得50名【叙拉古】干员解锁",
-      "effect": "【量体裁衣】 被动效果 ：每回合首次主动刷新后获得 1 资金 <在场6名不同【叙拉古】干员> 效果替换为【叙拉古】干员部署后进入隐匿状态，在隐匿状态和脱离隐匿10秒内对敌人攻击时有概率造成真实伤害并恐惧目标",
+      "effect": "【量体裁衣】 被动效果 ：每回合首次主动刷新后获得 1 资金 <在场6名不同【叙拉古】干员> 效果替换为每次攻击时有65%概率为敌人随机附加一个异常状态（存在0.2秒冷却），持续(1.5+0.003×层数)秒；敌人存在2种或以上异常状态时，每秒对自身及周围一定范围内的敌人造成(1400+12×层数)点真实伤害",
       "source": "https://closure.wiki/zh-cn/stronghold-protocol/3#strategies",
       "sourceName": "可露希尔Wiki"
     },
@@ -3449,7 +4300,7 @@ window.SP_SOURCES.closure = {
       "kind": "active",
       "initialHp": 23,
       "unlock": "通关时的结算阵容中，包含6名【伊比利亚】干员解锁",
-      "effect": "【出航时刻】 【伊比利亚】盟约激活人数达到4时解锁 拖拽使用（消耗1） ：选择一名调度中心内的干员，使其替换为不高于该干员等阶的【伊比利亚】干员 （每回合限2次）",
+      "effect": "【出航时刻】 拖拽使用（消耗1） ：选择一名调度中心内的干员，使其替换为不高于该干员等阶的【伊比利亚】干员 （每回合限2次）",
       "source": "https://closure.wiki/zh-cn/stronghold-protocol/3#strategies",
       "sourceName": "可露希尔Wiki"
     }
@@ -3474,6 +4325,7 @@ window.SP_SOURCES.closure = {
     "陨星",
     "拉普兰德",
     "地灵",
+    "镜匠",
     "折光",
     "蓝毒",
     "泡泡",
@@ -3498,6 +4350,7 @@ window.SP_SOURCES.closure = {
     "铸铁",
     "星源",
     "安哲拉",
+    "截云",
     "车尔尼",
     "卡涅利安",
     "乌啾",
@@ -3524,6 +4377,7 @@ window.SP_SOURCES.closure = {
     "至简",
     "奥尔佳",
     "青枳",
+    "诗怀雅",
     "黑键",
     "艾雅法拉",
     "赫拉格",

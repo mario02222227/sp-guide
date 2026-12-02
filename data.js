@@ -1440,13 +1440,13 @@
     st52: '阿戈尔被击倒时，已激活阿戈尔盟约叠加等同于其等阶的层数。',
     st53: '消耗 6 得 1 名卡西米尔（等阶不超过调度中心），休整结束消耗 -2；6 卡西米尔阻挡真伤、晕眩。',
     st54: '每买 1 名卡西米尔，下回合资金 +1，每回合至多 3。',
-    st55: '第 4/7/10/13 回合得谢拉格不融冰（12% 寒冷 1.5 秒）；6 谢改为每 25 秒寒风。',
+    st55: '第 4/7/10/13 回合获得 1 名耶拉；6 谢拉格时战斗开始召唤雪山巨人。',
     st56: '每回合首次购买谢拉格干员只花 1 资金。',
-    st57: '每回合首次主动刷新得 1 资金；6 叙拉古隐匿攻击概率真伤、恐惧。',
+    st57: '每回合首次主动刷新得 1 资金；6 叙拉古时攻击 65% 附加异常，叠两种后每秒真实伤害。',
     st58: '每回合主动刷新 4 次后，获得 1 名叙拉古（等阶不超过调度中心）。',
     st59: '点击消耗 1 得 1 名莱塔尼亚（等阶不超过调度中心）；每次使用后消耗永久 +1。',
     st60: '点击消耗 5 得 1 名乌萨斯（等阶不超过调度中心）；每买乌萨斯消耗 -1 并可再用。',
-    st61: '伊比利亚 4 人解锁：选调度中心 1 名干员，换为不高于其等阶的伊比利亚；每回合 2 次。'
+    st61: '选调度中心 1 名干员，换为不高于其等阶的伊比利亚；每回合 2 次。'
   };
   const operators = {};
   for (const id of ['sbell2', 'pramanix', 'gnosis', 'kjera', 'yak', 'harold', 'svash2', 'degen', 'snhunt', 'bldsk', 'cetsyr', 'archet', 'lisa']) {
@@ -1509,6 +1509,7 @@
     if (!(o.skills || []).length) o.missingFields.push('skills');
     if (!o.stats || !Object.keys(o.stats).length) o.missingFields.push('stats');
     o.missingData = o.missingFields.length > 0;
+    if (window.SP_TRAIT) o.traitModel = window.SP_TRAIT.model(o);
   }
   const bondLibrary = {};
   for (const [id, b] of Object.entries(cl.bondLibrary || {})) {
