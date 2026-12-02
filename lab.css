@@ -509,24 +509,24 @@ img { display: block; }
 .seg button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-.bond-card, .layer-card {
+.bond-card, .layer-card, .hurt-card {
   margin: 0 0 8px;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #f8f9fb;
 }
-.bond-card.on, .layer-card.on {
+.bond-card.on, .layer-card.on, .hurt-card {
   border-color: #b7cffb;
   background: var(--accent-soft);
   box-shadow: inset 3px 0 0 var(--accent);
 }
-.bond-card header, .layer-card header {
+.bond-card header, .layer-card header, .hurt-card header {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.bond-card header img, .layer-card header img {
+.bond-card header img, .layer-card header img, .hurt-card header img {
   width: 22px;
   height: 22px;
   flex: 0 0 22px;
@@ -538,7 +538,8 @@ img { display: block; }
   object-fit: contain;
   object-position: center;
 }
-.bond-card header b, .layer-card header b { font-size: 15px; font-weight: 650; letter-spacing: .01em; }
+.bond-card header b, .layer-card header b, .hurt-card header b { font-size: 15px; font-weight: 650; letter-spacing: .01em; }
+.hurt-card header img { padding: 0; background: transparent; object-fit: cover; object-position: top center; border-radius: 4px; }
 .bond-card:not(.on) header b, .layer-card:not(.on) header b { color: var(--muted); font-weight: 600; }
 .live {
   padding: 1px 6px;
@@ -554,9 +555,26 @@ img { display: block; }
 .bond-card header .num, .cap-num {
   margin-left: auto;
   font: 700 15px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
   letter-spacing: .02em;
   color: var(--accent);
   white-space: nowrap;
+}
+.hurt-card header .cap-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.hurt-card header .cap-num em {
+  font: 600 12px/1 var(--sans);
+  letter-spacing: 0;
+  color: var(--muted);
+}
+.hurt-card header .cap-num b {
+  font: 700 20px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.03em;
+  color: var(--accent);
 }
 .bond-card:not(.on) header .num, .layer-card:not(.on) .cap-num { color: var(--faint); font-weight: 600; }
 .cap-num em { font-style: normal; color: var(--muted); font-weight: 500; }
@@ -577,6 +595,83 @@ img { display: block; }
 .ledger li { font-size: 13px; line-height: 1.5; color: #243044; }
 .ledger li + li { margin-top: 2px; }
 .layer-card .raw { color: var(--muted); }
+.layer-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 6px 0 10px;
+}
+.layer-inputs > label, .layer-inputs > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+}
+.layer-inputs b {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.layer-inputs .trait, .layer-inputs i {
+  flex: 0 0 auto;
+  font-style: normal;
+  line-height: 1;
+  white-space: nowrap;
+}
+.layer-inputs > label.on i { color: var(--ok); font-weight: 650; }
+.layer-inputs > label.off i { color: var(--faint); }
+.layer-inputs > label.off b { color: var(--muted); font-weight: 600; }
+.layer-inputs input {
+  flex: 0 0 3.6em;
+  width: 3.6em;
+  height: 24px;
+  margin: 0;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #f8f9fb;
+  color: var(--ink);
+  font: 650 15px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  appearance: textfield;
+}
+.layer-inputs input::-webkit-outer-spin-button,
+.layer-inputs input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.layer-inputs input::placeholder { color: var(--faint); font-weight: 500; }
+.layer-inputs input:hover { background: #fff; }
+.layer-inputs input:focus {
+  outline: none;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.hurt-line { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: #243044; }
+.hurt-extra { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.hurt-line .n, .hurt-extra .n {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
 .mod { color: #7d4ec4; }
 
 .toast {

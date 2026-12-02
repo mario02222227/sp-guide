@@ -1490,6 +1490,13 @@
     o.prtsSource = p.source;
     o.avatar = 'assets/avatars/' + o.id + '.webp';
   }
+  const operatorKit = window.SP_OPERATOR_KIT || {};
+  for (const o of Object.values(operators)) {
+    const kit = operatorKit[o.id];
+    if (!kit) continue;
+    if (!(o.skills || []).length && (kit.skills || []).length) o.skills = kit.skills;
+    if ((!o.stats || !Object.keys(o.stats).length) && kit.stats && Object.keys(kit.stats).length) o.stats = kit.stats;
+  }
 
   // 攻击范围：stronghold 那 112 人自带 rangeGrid；其余干员的范围由
   // tools/fetch-ranges.mjs 从 PRTS 抓取后写进 data/ranges.js。

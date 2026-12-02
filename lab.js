@@ -1,6 +1,8 @@
 /* 摆阵。进来就是棋盘：选人、放下、看场上盟约和羁绊层数。
    不是海报的另一种画法。这一页自己的一图流只拍当前棋盘、备战、场上盟约和理论层数。
    层数只引用特质原文：写出的固定加层和「至多」上限按羁绊相加，按次数触发又没有上限的不编造次数。
+   理论伤害另用一份可改的层数，按盟约原文里的加减乘除算白字；不改时用特质层数。
+   技能只用当前选中的那条：写出的攻击加成、伤害倍率和连击次数算进去，没写数字的间隔变化不算。模组和敌方防御不补。
    叠层上限百分比、固定加层加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」跟每一次提升走，不受叠层上限影响。 */
 (() => {
   'use strict';
@@ -65,6 +67,9 @@
   };
   const bondIcon = (id) => 'assets/bonds/' + id + '.webp';
   const img = (src, alt) => '<img src="' + esc(src) + '" alt="' + esc(alt || '') + '" draggable="false" onerror="if(/\\.webp/.test(this.src)){this.src=this.src.replace(/\\.webp/,\'.png\')}else{this.onerror=null;this.src=\'' + PH + '\'}" />';
+  const skillImg = (iconId) => iconId
+    ? '<img src="' + esc('assets/skills/' + iconId + '.webp') + '" alt="" draggable="false" onerror="if(/\\.webp/.test(this.src)){this.src=this.src.replace(/\\.webp/,\'.png\')}else{this.onerror=null;this.style.visibility=\'hidden\'}" />'
+    : '';
 
   let mapId = maps[0]?.id || '01';
   let field = 0;
@@ -72,6 +77,8 @@
   let bench = Array.from({ length: BENCH }, () => '');
   let useElite = false;
   let picks = {};
+  let layerSet = {};
+  const LAYER_MAX = 999;
   let selected = '';
   let rangeId = '';
   let listScroll = 0;
@@ -170,7 +177,7 @@
 
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ mapId, field, fieldRev: 2, placements, bench, useElite, picks }));
+      localStorage.setItem(KEY, JSON.stringify({ mapId, field, fieldRev: 2, placements, bench, useElite, picks, layerSet }));
     } catch (e) { /* 隐私模式 */ }
   }
   function load() {
@@ -181,6 +188,14 @@
     field = raw.fieldRev === 2 ? (Number(raw.field) === 1 ? 1 : 0) : (Number(raw.field) === 2 ? 1 : 0);
     useElite = !!raw.useElite;
     picks = sanitizePicks(raw.picks);
+    layerSet = {};
+    if (raw.layerSet && typeof raw.layerSet === 'object') {
+      for (const [id, n] of Object.entries(raw.layerSet)) {
+        const v = Number(n);
+        if (!bondOf(id) || !Number.isSafeInteger(v) || v < 0) continue;
+        layerSet[id] = Math.min(LAYER_MAX, v);
+      }
+    }
     const seen = new Set();
     const cells = new Set();
     placements = [];
@@ -270,7 +285,17 @@
     const prev = placed(id);
     const occ = at(col, row);
     if (occ && occ.operatorId !== id) {
-      if (!prev) { toast('这个格子有人'); return; }
+      if (!prev) {
+        const slot = bench.indexOf(id);
+        if (slot < 0) { toast('这个格子有人'); return; }
+        placements = placements.filter((p) => p.operatorId !== occ.operatorId);
+        bench[slot] = occ.operatorId;
+        placements.push({ operatorId: id, col, row, facing: 'right' });
+        rangeId = id;
+        selected = id;
+        commit();
+        return;
+      }
       const back = denyDeploy(op(occ.operatorId), prev.col, prev.row);
       if (back) { toast(back); return; }
       const a = prev.col; const b = prev.row;
@@ -491,7 +516,7 @@
       const where = placed(o.id) ? '场上' : (onBench(o.id) ? '备战' : '');
       const bonds = (o.bonds || []).filter(bondOf);
       const ordered = bonds.filter(isCore).concat(bonds.filter((id) => !isCore(id)));
-      return '<button class="op' + (selected === o.id ? ' selected' : '') + '" type="button" draggable="true" data-id="' + esc(o.id) + '" style="--tier:' + tierColor(o) + '" title="双击放入备战区，再拖到棋盘">' +
+      return '<button class="op' + (selected === o.id ? ' selected' : '') + '" type="button" draggable="true" data-id="' + esc(o.id) + '" style="--tier:' + tierColor(o) + '" title="拖到棋盘或备战区，双击放入备战区">' +
         img(avatar(o), o.name).replace('<img ', '<img class="avatar" ') +
         '<span class="op-main"><span class="op-top"><span class="op-name">' + esc(o.name) + '</span>' +
           (tierKey(o) ? '<span class="tag">' + esc(tierKey(o)) + '</span>' : '') +
@@ -581,6 +606,7 @@
     if (!o || denyDeploy(o, col, row)) return false;
     const occ = at(col, row);
     if (!occ || occ.operatorId === id) return true;
+    if (onBench(id)) return true;
     const prev = placed(id);
     return !!(prev && !denyDeploy(op(occ.operatorId), prev.col, prev.row));
   }
@@ -681,14 +707,13 @@
     const s = skillOf(o);
     const mod = moduleOf(o);
     const letter = moduleLetter(o);
-    const icon = s?.iconId ? 'assets/skills/' + s.iconId + '.webp' : '';
     const num = SKILL_NUM[skillIndex(o)] || 'Ⅰ';
     const skillTitle = s ? ('技能 ' + num + '：' + (s.name || '')) : '未配置技能';
     const badge = letter
       ? '<span class="module-type" title="' + esc('模组 ' + letter + '：' + (mod?.name || '')) + '">' + esc(letter) + '</span>'
       : '<span class="module-type empty" title="无模组">—</span>';
     return '<div class="board-loadout"><span class="loadout-item" title="' + esc(skillTitle) + '">' +
-      (icon ? '<img src="' + esc(icon) + '" alt="" />' : '') +
+      skillImg(s && s.iconId) +
       '<b>' + (s ? num : '—') + '</b></span>' + badge + '</div>';
   }
 
@@ -1018,7 +1043,7 @@
       return '<p class="' + cls + '"><b>' + e.need + '</b> ' + showText(e.text) + '</p>';
     }).join('');
   }
-  function calcMarkup(forSheet) {
+  function boardContext() {
     const people = placements.map((p) => op(p.operatorId)).filter(Boolean);
     const counts = {};
     const who = {};
@@ -1047,7 +1072,367 @@
         }
       }
     }
-    const layerState = bondLayerState(counts);
+    return { people, counts, who, waiting, layerState: bondLayerState(counts) };
+  }
+  function layersNow(id, layerState) {
+    if (Object.prototype.hasOwnProperty.call(layerSet, id)) return Math.min(LAYER_MAX, layerSet[id]);
+    return layerState.totals[id] || 0;
+  }
+  function trimNum(n) {
+    const v = Math.round(Number(n) * 10) / 10;
+    if (!Number.isFinite(v)) return '0';
+    return Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : v.toFixed(1);
+  }
+  function fmtInt(n) { return Math.round(n).toLocaleString('zh-CN'); }
+  function fmtPct(n) { return trimNum(n) + '%'; }
+  function fmtMul(x) {
+    const v = Math.round(x * 1000) / 1000;
+    return '×' + (Number.isInteger(v) ? v.toFixed(2) : String(v));
+  }
+  function intervalSeconds(st) {
+    const bat = Number(st?.bat);
+    if (Number.isFinite(bat) && bat > 0) return bat;
+    const raw = String(st?.aspd ?? '').trim();
+    const m = raw.match(/^([0-9]+(?:\.[0-9]+)?)\s*(s|秒)?$/i);
+    if (!m) return 0;
+    const v = Number(m[1]);
+    if (!(v > 0) || (!m[2] && v === 100)) return 0;
+    return v;
+  }
+  function isRangedDeploy(o) {
+    if (HIGH_PROFESSIONS.has(o?.profession)) return true;
+    return (o?.subProfession || o?.subProfessionName || '') === '陷阱师';
+  }
+  function enjoys(o, bondId, counts) {
+    if ((o.bonds || []).includes(bondId)) return true;
+    if (!(o.bonds || []).includes('mani') || !CORE_BONDS.has(bondId)) return false;
+    return bondActivated('mani', counts) && bondActivated(bondId, counts);
+  }
+  function inSkillfulAura(place, reach) {
+    for (const other of placements) {
+      const who = op(other.operatorId);
+      if (!who || !(who.bonds || []).includes('skillful')) continue;
+      const dc = Math.abs(other.col - place.col);
+      const dr = Math.abs(other.row - place.row);
+      if (!dc && !dr) continue;
+      if (reach >= 8) { if (dc <= 1 && dr <= 1) return true; }
+      else if ((dc === 1 && dr === 0) || (dr === 1 && dc === 0)) return true;
+    }
+    return false;
+  }
+  const CN_HIT = { 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  function cnCount(raw) {
+    if (CN_HIT[raw]) return CN_HIT[raw];
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : 0;
+  }
+  /* 只取技能原文里写明的数字。治疗句跳过；「提高至攻击力 N%」是条件上限，不当成每次普攻倍率。 */
+  function parseSkillText(desc) {
+    const text = String(desc || '').replace(/\\n/g, '\n');
+    const out = { atkPct: 0, ammo: 0, aspd: 0, scale: 0, hits: 1, perSec: 0, flatPerSec: 0, oneShot: false, stopped: false, vague: false, targets: 0, fragile: 0, scaleHigh: false };
+    if (!text.trim()) return out;
+    if (/停止(?:主动)?攻击/.test(text)) out.stopped = true;
+    const ammo = text.match(/攻击力额外\s*[+＋]\s*(\d+(?:\.\d+)?)\s*%\s*[（(]最多\s*(\d+)\s*层/);
+    if (ammo) out.ammo = Number(ammo[1]) * Number(ammo[2]);
+    let attackHits = 0;
+    let attackScale = 0;
+    let attackHigh = false;
+    let burstHits = 0;
+    let burstScale = 0;
+    let burstHigh = false;
+    for (const c of text.split(/[。；;\n]/).map((s) => s.trim()).filter(Boolean)) {
+      const allyAt = c.search(/友方单位攻击力|我方单位攻击力/);
+      const atk = c.match(/攻击力(?:和防御力)?\s*[+＋]\s*(\d+(?:\.\d+)?)\s*%/);
+      if (atk && (allyAt < 0 || c.indexOf(atk[0]) < allyAt)) out.atkPct += Number(atk[1]);
+      const spd = c.match(/攻击速度\s*[+＋]\s*(\d+(?:\.\d+)?)(?!\s*%)/);
+      if (spd && (allyAt < 0 || c.indexOf(spd[0]) < allyAt)) out.aspd += Number(spd[1]);
+      if (/攻击间隔/.test(c) && /缩短|增大|延长|降低|提高|提升/.test(c) && !/\d+(?:\.\d+)?\s*(?:s|秒)/.test(c)) out.vague = true;
+      /* 治疗、屏障、鼓舞不拿来当伤害。同一句里的攻击力加成立刻仍要留下。 */
+      const healClause = /恢复|治疗|屏障|鼓舞/.test(c) && !/伤害/.test(c);
+      let scale = 0;
+      let scaleHigh = false;
+      const up = c.match(/攻击力(?:提高|提升)至\s*(\d+(?:\.\d+)?)\s*%/);
+      if (up && !/狼群|召唤物/.test(c)) scale = Number(up[1]) / 100;
+      if (!scale && !healClause) {
+        const hi = c.match(/最高\s*(\d+(?:\.\d+)?)\s*%\s*攻击力/);
+        const scaleRes = [
+          /受到\s*(\d+(?:\.\d+)?)\s*%\s*攻击力/,
+          /造成(?:[^%，。；\n%伤害]{0,8}?)(\d+(?:\.\d+)?)\s*%\s*攻击力/,
+          /攻击力的\s*(\d+(?:\.\d+)?)\s*%/,
+          /相当于(?:[^%，。；\n%]{0,16}?)(\d+(?:\.\d+)?)\s*%\s*攻击力/,
+          /相当于(?:[^%，。；\n]{0,16})?攻击力\s*(\d+(?:\.\d+)?)\s*%/,
+          /造成(?:[^%，。；\n%]{0,12}?)攻击力\s*(\d+(?:\.\d+)?)\s*%/,
+          /造成\s*(\d+(?:\.\d+)?)\s*%\s*攻击力/,
+          /攻击力\s*(\d+(?:\.\d+)?)\s*%\s*的(?:[^，。；\n]{0,8})?(?:伤害|斩击|箭矢|攻击)/,
+          /每秒(?:[^%，。；\n]{0,24})?攻击力\s*(\d+(?:\.\d+)?)\s*%/,
+          /受到攻击力\s*(\d+(?:\.\d+)?)\s*%/
+        ];
+        if (hi) { scale = Number(hi[1]) / 100; scaleHigh = true; }
+        else {
+          for (const re of scaleRes) {
+            const m = c.match(re);
+            if (m) { scale = Number(m[1]) / 100; break; }
+          }
+        }
+      }
+      let hits = 0;
+      const hitRes = [
+        /(\d+)\s*连(?:射|击|发)/,
+        /([二三两四五六七八九])\s*连(?:射|击|发)/,
+        /连续攻击\s*(\d+|[二三两])\s*次/,
+        /造成\s*(\d+|[二三两])\s*次/,
+        /(\d+)\s*次攻击/,
+        /发射\s*(\d+|[二三两四五六七八九])\s*支/
+      ];
+      for (const re of hitRes) {
+        const m = c.match(re);
+        if (m) { hits = cnCount(m[1]); break; }
+      }
+      if (/额外攻击一次/.test(c)) hits = Math.max(hits, 1) + 1;
+      const tg = c.match(/(?:同时攻击|对(?:前方|周围)?(?:至多)?)\s*(\d+|[两三四五六七八九])\s*(?:个|名)/);
+      if (tg) out.targets = cnCount(tg[1]);
+      const frag = c.match(/(\d+(?:\.\d+)?)\s*%\s*的?脆弱/);
+      if (frag) out.fragile = Number(frag[1]);
+      const flat = c.match(/每秒(?:受到)?\s*(\d+)\s*的(?:物理|法术|真实|元素)?伤害/);
+      if (flat && !/攻击力|%/.test(c)) out.flatPerSec += Number(flat[1]);
+      const every = c.match(/每\s*(\d+(?:\.\d+)?)\s*秒/);
+      if (scale && (every || /每秒/.test(c))) {
+        const step = every ? Number(every[1]) : 1;
+        if (step > 0) out.perSec += scale * (hits || 1) / step;
+      } else if (/下次攻击|下一次|立即/.test(c) && (scale || hits > 1)) {
+        if (scale) { burstScale = scale; burstHigh = scaleHigh; }
+        burstHits = Math.max(burstHits, hits || 1);
+      } else if (scale || hits > 1) {
+        if (scale) { attackScale = scale; attackHigh = scaleHigh; }
+        if (hits > 1) attackHits = hits;
+      }
+    }
+    if (attackScale || attackHits > 1) {
+      out.scale = attackScale;
+      out.hits = attackHits || 1;
+      out.scaleHigh = attackHigh;
+    } else if (burstScale || burstHits > 1) {
+      out.scale = burstScale;
+      out.hits = burstHits || 1;
+      out.oneShot = true;
+      out.scaleHigh = burstHigh;
+    }
+    out.atkPct += out.ammo;
+    const charges = text.match(/可充能\s*(\d+)\s*次/);
+    if (charges && /对应次数|最大充能|消耗所有充能/.test(text)) {
+      out.hits *= Number(charges[1]);
+      out.oneShot = true;
+    }
+    return out;
+  }
+  /* 攻击力加算，伤害提升相乘，攻速改间隔。附加伤害另列，不并进每秒。数字都来自盟约和技能原文。 */
+  function combatReport(counts, layerState, layerIds, forSheet) {
+    const notes = ['攻击力先加算，含技能里写出的攻击加成；再乘盟约的「伤害提升至」和技能倍率，连击按同一目标连乘。攻速按间隔×100/(100+攻速)。0 防御白字。没写数字的攻击间隔变化、模组和敌方减伤不算。'];
+    let victoria = false;
+    let kaz = false;
+    let sargon = false;
+    let egir = false;
+    let rangedPrecision = false;
+    let medic = false;
+    const cards = [];
+    for (const p of placements) {
+      const o = op(p.operatorId);
+      if (!o) continue;
+      if (o.profession === '医疗') medic = true;
+      const base = Number(o.stats?.atk);
+      const hasAtk = Number.isFinite(base) && base > 0;
+      const baseIv = intervalSeconds(o.stats);
+      let atkPct = 0;
+      const atkParts = [];
+      const addAtk = (name, pct) => {
+        atkPct += pct;
+        atkParts.push(name + ' +' + fmtPct(pct));
+      };
+      if (bondActivated('precision', counts)) {
+        const member = (o.bonds || []).includes('precision');
+        const ranged = (counts.precision || 0) >= 3 && isRangedDeploy(o);
+        if (member || ranged) {
+          if (ranged && !member) rangedPrecision = true;
+          addAtk('精准', 10 + 1.2 * layersNow('precision', layerState));
+        }
+      }
+      if (bondActivated('ursus', counts) && enjoys(o, 'ursus', counts)) addAtk('乌萨斯', 35 + 0.75 * layersNow('ursus', layerState));
+      if (bondActivated('yan', counts) && enjoys(o, 'yan', counts)) addAtk('炎', 23 + 0.9 * layersNow('yan', layerState));
+      if (bondActivated('lethania', counts) && enjoys(o, 'lethania', counts)) addAtk('莱塔尼亚', 30 + layersNow('lethania', layerState));
+      if (bondActivated('kazimierz', counts) && enjoys(o, 'kazimierz', counts)) {
+        addAtk('卡西米尔叠满', 50 + layersNow('kazimierz', layerState));
+        kaz = true;
+      }
+      let scale = 1;
+      const scales = [];
+      let cold = null;
+      if (bondActivated('kjerag', counts) && enjoys(o, 'kjerag', counts)) {
+        scale *= 1.25;
+        scales.push('谢拉格 ×1.25');
+        cold = 1.35 + 0.01 * layersNow('kjerag', layerState);
+      }
+      if (bondActivated('victoria', counts) && enjoys(o, 'victoria', counts)) {
+        const m = (125 + 0.8 * layersNow('victoria', layerState)) / 100;
+        scale *= m;
+        scales.push('维多利亚 ' + fmtMul(m));
+        victoria = true;
+      }
+      if (bondActivated('empty', counts) && (o.bonds || []).includes('empty')) {
+        const m = useElite ? 1.4 : 1.2;
+        scale *= m;
+        scales.push((useElite ? '精锐协防 ' : '协防 ') + fmtMul(m));
+      }
+      let aspd = 0;
+      const aspdParts = [];
+      if (bondActivated('skillful', counts)) {
+        const layers = layersNow('skillful', layerState);
+        if ((o.bonds || []).includes('skillful') || inSkillfulAura(p, layers >= 40 ? 8 : 4)) {
+          const pts = 10 + layers;
+          aspd += pts;
+          aspdParts.push('灵巧 +' + trimNum(pts));
+        }
+      }
+      if (bondActivated('siracusa', counts) && enjoys(o, 'siracusa', counts)) {
+        const layers = layersNow('siracusa', layerState);
+        const pts = 25 + 0.8 * layers;
+        aspd += pts;
+        aspdParts.push('叙拉古 +' + trimNum(pts) + '（' + trimNum(32 + 0.4 * layers) + '秒）');
+      }
+      if (bondActivated('lethania', counts) && (counts.lethania || 0) >= 6 && enjoys(o, 'lethania', counts)) {
+        aspd += 20;
+        aspdParts.push('莱塔尼亚 +20');
+      }
+      if (bondActivated('sargon', counts)) sargon = true;
+      if (bondActivated('egir', counts)) egir = true;
+      const bondPct = atkPct;
+      const bondAspd = aspd;
+      const skill = skillOf(o);
+      const sk = parseSkillText(skill?.desc || '');
+      if (sk.atkPct > sk.ammo) addAtk('技能', sk.atkPct - sk.ammo);
+      if (sk.ammo) addAtk('弹药叠满', sk.ammo);
+      if (sk.aspd) {
+        aspd += sk.aspd;
+        aspdParts.push('技能 +' + trimNum(sk.aspd));
+      }
+      const durNum = Number(skill?.duration);
+      if (skill && sk.scale && !sk.oneShot && !sk.perSec && durNum === 0 && !/攻击变为|连(?:射|击|发)|攻击间隔|攻击速度/.test(skill.desc || '')) sk.oneShot = true;
+      const skillScale = sk.scale || 1;
+      const skillHits = sk.stopped && !sk.scale && sk.hits <= 1 ? 0 : (sk.hits || 1);
+      const swing = skillHits * skillScale;
+      const finalAtk = hasAtk ? base * (1 + atkPct / 100) : 0;
+      const interval = baseIv > 0 ? baseIv * 100 / (100 + aspd) : 0;
+      const plainAtk = hasAtk ? base * (1 + bondPct / 100) : 0;
+      const plainIv = baseIv > 0 ? baseIv * 100 / (100 + bondAspd) : 0;
+      const cycle = finalAtk * scale * swing;
+      const tick = finalAtk * scale * sk.perSec;
+      const flatTick = (sk.flatPerSec || 0) * scale;
+      const dps = sk.oneShot ? null : (interval > 0 ? cycle / interval + tick + flatTick : (tick + flatTick || null));
+      const once = cycle + (sk.oneShot ? 0 : 0);
+      const extras = [];
+      if (hasAtk && cold != null) {
+        const coldScale = scale / 1.25 * cold;
+        const coldCycle = finalAtk * coldScale * swing;
+        const coldTick = finalAtk * coldScale * sk.perSec;
+        const coldText = sk.oneShot
+          ? '一击 ' + fmtInt(coldCycle)
+          : (interval > 0 ? '每秒 ' + fmtInt(coldCycle / interval + coldTick) : '每次 ' + fmtInt(coldCycle));
+        extras.push('对寒冷、冻结 ' + coldText + '（' + fmtMul(cold) + '）');
+      }
+      if (hasAtk && bondActivated('arcane', counts) && (o.bonds || []).includes('arcane')) {
+        const extra = finalAtk * (20 + 0.4 * layersNow('arcane', layerState)) / 100;
+        const times = skillHits || 1;
+        extras.push('奥术每次另附 ' + fmtInt(extra) + ' 法术' + (times > 1 ? '，一轮 ' + fmtInt(extra * times) : '') + (interval > 0 && !sk.oneShot ? '，约每秒 ' + fmtInt(extra * times / interval) : '') + '，不乘伤害提升');
+      }
+      if (hasAtk && bondActivated('iberia', counts) && enjoys(o, 'iberia', counts)) {
+        let per = 10 * finalAtk * (11 + 0.06 * layersNow('iberia', layerState)) / 100;
+        if ((counts.iberia || 0) >= 6) per *= 2;
+        extras.push('伊比利亚满 10 层每秒 ' + fmtInt(per) + ' 法术');
+      }
+      if (hasAtk && bondActivated('kazimierz', counts) && (counts.kazimierz || 0) >= 6 && enjoys(o, 'kazimierz', counts)) {
+        const extra = finalAtk * 0.55;
+        extras.push('卡西米尔另附每次 ' + fmtInt(extra) + ' 真实' + (interval > 0 ? '，约每秒 ' + fmtInt(extra / interval) : '') + '，不乘伤害提升');
+      }
+      if (hasAtk && bondActivated('yan', counts) && (counts.yan || 0) >= 6 && enjoys(o, 'yan', counts)) {
+        extras.push('炎每次另附 ' + fmtInt(finalAtk * 0.2) + ' 元素，不乘伤害提升');
+      }
+      if (hasAtk && bondActivated('ursus', counts) && (counts.ursus || 0) >= 6 && enjoys(o, 'ursus', counts)) {
+        const pct = 50 + 0.25 * layersNow('ursus', layerState);
+        extras.push('乌萨斯阻挡期间每秒 ' + fmtInt(finalAtk * pct / 100) + ' 法术');
+      }
+      const lines = [];
+      if (hasAtk) {
+        let atkLine = '攻击 ' + fmtInt(base);
+        if (atkParts.length) atkLine += ' → ' + fmtInt(finalAtk) + '（' + atkParts.join('、') + '）';
+        lines.push(atkLine);
+        if (scales.length) lines.push('伤害 ' + scales.join('、'));
+        if (baseIv > 0) {
+          let iv = '间隔 ' + formatSeconds(baseIv);
+          if (aspdParts.length) iv += ' → ' + formatSeconds(interval) + '（' + aspdParts.join('、') + '）';
+          lines.push(iv);
+        }
+        if (skill) {
+          const bits = [];
+          if (sk.atkPct > sk.ammo) bits.push('攻击+' + fmtPct(sk.atkPct - sk.ammo));
+          if (sk.ammo) bits.push('弹药叠满+' + fmtPct(sk.ammo));
+          if (sk.scale) bits.push((sk.scaleHigh ? '最高倍率 ' : '倍率 ') + fmtPct(sk.scale * 100));
+          if (sk.hits > 1) bits.push(sk.hits + ' 次');
+          if (sk.perSec) bits.push('每秒 ' + fmtPct(sk.perSec * 100));
+          if (sk.fragile) bits.push('脆弱 ' + fmtPct(sk.fragile));
+          if (sk.aspd) bits.push('攻速+' + trimNum(sk.aspd));
+          if (sk.stopped && !swing && !sk.perSec) bits.push('期间不攻击');
+          lines.push('技能 ' + (SKILL_NUM[skillIndex(o)] || '') + ' ' + (skill.name || '') + '：' + (bits.length ? bits.join('，') : '没有写出可计入的伤害数字'));
+          if (sk.vague) lines.push('技能写了攻击间隔变化，但没有数字，仍用原来的间隔');
+          const plainDps = plainIv > 0 ? plainAtk * scale / plainIv : null;
+          if (plainDps != null && (sk.atkPct || sk.aspd || sk.scale || sk.hits > 1 || sk.perSec || sk.stopped)) {
+            lines.push('不算技能时每秒 ' + fmtInt(plainDps));
+          }
+        }
+      }
+      const dur = Number(skill?.duration) || 0;
+      if (hasAtk && dur > 0 && dps != null) extras.push('持续 ' + trimNum(dur) + ' 秒约 ' + fmtInt(dps * dur) + '，按不停手算');
+      if (sk.targets > 1) extras.push('同时攻击 ' + sk.targets + ' 个目标，上面的数按一个目标算');
+      if (sk.flatPerSec) extras.push('每秒另附 ' + fmtInt(sk.flatPerSec) + ' 点');
+      let figureLabel = '暂无数据';
+      let figureValue = '';
+      if (hasAtk && sk.stopped && !swing && !sk.perSec) figureLabel = '技能期间不攻击';
+      else if (hasAtk && sk.oneShot) { figureLabel = '一击'; figureValue = fmtInt(once); }
+      else if (hasAtk && dps != null) { figureLabel = '每秒'; figureValue = fmtInt(dps); }
+      else if (hasAtk) { figureLabel = '每次'; figureValue = fmtInt(cycle); }
+      if (hasAtk && sk.oneShot) lines.push('一击是当前技能打出的一下，不是每秒');
+      const figure = figureValue
+        ? '<em>' + esc(figureLabel) + '</em><b>' + esc(figureValue) + '</b>'
+        : esc(figureLabel);
+      const numLine = (line) => esc(line).replace(/\d[\d,]*(?:\.\d+)?%?/g, (n) => '<span class="n">' + n + '</span>');
+      cards.push('<article class="hurt-card"><header>' + img(avatar(o), o.name) + '<b>' + esc(o.name) + '</b><span class="cap-num">' + figure + '</span></header>' +
+        lines.map((line) => '<p class="hurt-line">' + numLine(line) + '</p>').join('') +
+        extras.map((line) => '<p class="hurt-extra">' + numLine(line) + '</p>').join('') + '</article>');
+    }
+    if (victoria) notes.push('维多利亚按已经带着装备；六人时每件装备另加的攻击没有件数，没算。');
+    if (kaz) notes.push('卡西米尔的攻击按每次部署叠到原文上限。');
+    if (sargon) notes.push('萨尔贡的攻速按开技能次数叠，没算进每秒。');
+    if (egir) notes.push('阿戈尔吞到的攻击要看身前是谁，没算。');
+    if (rangedPrecision) notes.push('精准扩到远程时，高台职业和陷阱师按远程位算。');
+    if (medic) notes.push('医疗这列仍按攻击白字算，实战里多半是治疗。');
+    const chips = layerIds.map((id) => {
+      const b = bondOf(id);
+      if (!b) return '';
+      const got = layerState.totals[id] || 0;
+      const typed = Object.prototype.hasOwnProperty.call(layerSet, id);
+      const value = layersNow(id, layerState);
+      const on = bondActivated(id, counts);
+      const state = on ? '已激活' : '未激活';
+      if (forSheet) return '<span class="' + (on ? 'on' : 'off') + '">' + esc(b.name) + ' ' + value + (typed && value !== got ? '（特质 ' + got + '）' : '') + ' ' + state + '</span>';
+      return '<label class="' + (on ? 'on' : 'off') + '"><b>' + esc(b.name) + '</b><input type="number" min="0" max="' + LAYER_MAX + '" step="1" inputmode="numeric" data-layer="' + esc(id) + '"' +
+        (typed ? ' value="' + value + '"' : '') + ' placeholder="' + got + '" /><span class="trait">特质 ' + got + '</span><i>' + state + '</i></label>';
+    }).join('');
+    return {
+      html: cards.join(''),
+      note: notes.join(''),
+      inputs: chips ? '<div class="layer-inputs">' + chips + '</div>' : ''
+    };
+  }
+  function calcMarkup(forSheet) {
+    const { people, counts, who, waiting, layerState } = boardContext();
     const shownOrder = (a, b, score) => {
       const act = Number(bondActivated(b, counts)) - Number(bondActivated(a, counts));
       const core = Number(isCore(b)) - Number(isCore(a));
@@ -1121,7 +1506,11 @@
     const detailBar = forSheet && (bondIds.length || layerIds.length)
       ? '<div class="sheet-detail"><span>盟约详略</span><span class="seg"><button type="button" data-sheet-detail="brief"' + (sheetDetail === 'brief' ? ' class="on"' : '') + '>简要</button><button type="button" data-sheet-detail="full"' + (sheetDetail === 'full' ? ' class="on"' : '') + '>详细</button></span></div>'
       : '';
-    return detailBar + bondBlock + layerBlock;
+    const combat = people.length ? combatReport(counts, layerState, layerIds, forSheet) : null;
+    const hurtBlock = combat
+      ? '<h2>理论伤害</h2><p class="quiet">' + esc(combat.note) + '</p>' + combat.inputs + '<div' + (forSheet ? '' : ' id="hurt"') + '>' + combat.html + '</div>'
+      : '';
+    return hurtBlock + detailBar + bondBlock + layerBlock;
   }
   function paintCalc() {
     const box = $('calc');
@@ -1139,9 +1528,9 @@
     const chosenSkill = skillIndex(o);
     const skills = (o.skills || []).map((s, i) => {
       const on = i === chosenSkill;
-      const icon = s.iconId ? 'assets/skills/' + s.iconId + '.webp' : '';
+      const face = skillImg(s.iconId);
       return '<button class="skill' + (on ? ' on' : '') + '" type="button" data-skill="' + i + '">' +
-        (icon ? '<img src="' + esc(icon) + '" alt="" />' : '<span class="skill-ph">技</span>') +
+        (face || '<span class="skill-ph">技</span>') +
         '<div><b>' + (SKILL_NUM[i] || '') + ' · ' + esc(s.name || '未命名') + '</b>' +
         '<span>SP ' + esc(s.spCost ?? '—') + ' / 初动 ' + esc(s.initSp ?? '—') + (Number(s.duration) > 0 ? ' / ' + esc(s.duration) + 's' : '') + '</span>' +
         (s.desc ? '<p>' + esc(s.desc) + '</p>' : '') +
@@ -1167,7 +1556,7 @@
     }
     const st = o.stats || {};
     const interval = attackInterval(st);
-    const stat = (label, value) => '<div><span>' + label + '</span><b>' + esc(value || '暂无数据') + '</b></div>';
+    const stat = (label, value) => '<div><span>' + label + '</span><b>' + esc(value === 0 || value ? value : '暂无数据') + '</b></div>';
     const face = img(avatar(o), o.name).replace('<img ', '<img class="detail-avatar" style="border-color:' + tierColor(o) + '" ');
     box.innerHTML = '<article class="detail' + (enter ? ' enter' : '') + '">' +
       '<header class="detail-hero">' + face +
@@ -1481,9 +1870,9 @@
   });
 
   document.addEventListener('dragstart', (e) => {
-    if (e.target.closest('button')) { e.preventDefault(); return; }
+    if (e.target.closest('button') && !e.target.closest('button.op')) { e.preventDefault(); return; }
     const el = e.target.closest('[data-id]');
-    if (!el) return;
+    if (!el || el.getAttribute('draggable') !== 'true') return;
     dragId = el.dataset.id;
     e.dataTransfer.setData('text/plain', dragId);
     e.dataTransfer.effectAllowed = 'move';
@@ -1532,6 +1921,28 @@
     selected = '';
     rangeId = '';
     paint();
+  });
+  $('calc').addEventListener('input', (e) => {
+    const input = e.target.closest('input[data-layer]');
+    if (!input || !bondOf(input.dataset.layer)) return;
+    const id = input.dataset.layer;
+    const raw = input.value.trim();
+    if (raw === '') delete layerSet[id];
+    else {
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < 0) return;
+      const floored = Math.floor(n);
+      if (!Number.isSafeInteger(floored)) return;
+      const capped = Math.min(LAYER_MAX, floored);
+      if (capped !== floored) input.value = String(capped);
+      layerSet[id] = capped;
+    }
+    save();
+    const box = $('hurt');
+    if (!box) return;
+    const ctx = boardContext();
+    const ids = [...new Set([...Object.keys(ctx.counts), ...Object.keys(ctx.layerState.totals)])];
+    box.innerHTML = combatReport(ctx.counts, ctx.layerState, ids, false).html;
   });
   $('calc').addEventListener('click', (e) => {
     const elite = e.target.closest('[data-elite]');
