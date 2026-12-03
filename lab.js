@@ -495,13 +495,16 @@
     box.scrollTop = top;
   }
 
-  function traitHtml(o) {
-    const raw = String(o.trait || '').trim();
-    if (!raw) return '<div class="trait">资料库未收录基础特质</div>';
+  function traitHtml(o, which) {
+    const raw = String((which === 'elite' ? o.eliteTrait : o.trait) || '').trim();
+    if (!raw) {
+      if (which === 'elite') return '';
+      return '<div class="trait">资料库未收录基础特质</div>';
+    }
     const kind = TRAIT_KINDS.find((k) => raw.startsWith(k)) || '';
     const body = kind ? raw.slice(kind.length).trim() : raw;
     const shown = esc(body).replace(/&lt;([^&]{1,16})&gt;/g, '<span class="timing">$1</span>');
-    return '<div class="trait" title="' + esc(raw) + '">' +
+    return '<div class="trait">' +
       (kind ? '<span class="kind ' + (KIND_CLASS[kind] || '') + '">' + esc(kind) + '</span>' : '') +
       shown + '</div>';
   }
@@ -1620,7 +1623,8 @@
       '<div class="stat-row">' + stat('生命', st.maxHp) + stat('攻击', st.atk) + stat('防御', st.def) + stat('法抗', st.res) + stat('攻击间隔', interval) + '</div>' +
       '<h3>技能</h3>' + (skills || '<p class="quiet">暂无数据</p>') +
       '<h3>模组</h3>' + modHtml +
-      '<h3>特质</h3><p class="trait">' + esc(o.trait || '暂无数据') + '</p>' +
+      '<h3>特质</h3>' + traitHtml(o) +
+      (String(o.eliteTrait || '').trim() ? '<h3>精锐特质</h3>' + traitHtml(o, 'elite') : '') +
       '</article>';
     box.scrollTop = top;
   }
