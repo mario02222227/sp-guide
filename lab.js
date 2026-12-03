@@ -3,7 +3,7 @@
    层数只引用特质原文：写出的固定加层和「至多」上限按羁绊相加，按次数触发又没有上限的不编造次数。
    理论伤害另用一份可改的层数，按盟约原文里的加减乘除算白字；不改时用特质层数。
    技能只用当前选中的那条：写出的攻击加成、伤害倍率和连击次数算进去，没写数字的间隔变化不算。模组和敌方防御不补。
-   叠层上限百分比、固定加层加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」跟每一次提升走，不受叠层上限影响。 */
+   叠层上限百分比、固定加层加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」按身前每一次叠层触发计（有「至多」时次数≈有效上限÷每次加层；上限加成跟着抬），不受叠层上限影响。 */
 (() => {
   'use strict';
 
@@ -880,11 +880,12 @@
     return ids.map(op).filter(Boolean);
   }
   function clauseAmount(plus, around) {
+    const tick = Number(plus) || 0;
     const cap = String(around || '').match(/至多叠加\s*(\d+)\s*层/);
-    if (cap) return { n: Number(cap[1]), capped: true, skip: false };
-    if (/临时层数/.test(around || '')) return { n: 0, capped: false, skip: true, temporary: true };
-    if (/每有|每名|每次|每消耗|每获得|击倒|被击倒|等同于|根据/.test(around || '')) return { n: 0, capped: false, skip: true };
-    return { n: Number(plus) || 0, capped: false, skip: false };
+    if (cap) return { n: Number(cap[1]), tick: tick || 1, capped: true, skip: false };
+    if (/临时层数/.test(around || '')) return { n: 0, tick: 0, capped: false, skip: true, temporary: true };
+    if (/每有|每名|每次|每消耗|每获得|击倒|被击倒|等同于|根据/.test(around || '')) return { n: 0, tick: 0, capped: false, skip: true };
+    return { n: tick, tick, capped: false, skip: false };
   }
   function bondLayerState(counts) {
     const totals = {};
@@ -953,7 +954,7 @@
         const label = gain(o.name, amount.n, amount.capped, '自身');
         for (const name of names) {
           const id = bondByName[name];
-          if (id && add(id, amount.n, label)) grants.push({ id, n: amount.n, capped: !!amount.capped, sourceId: o.id, ownerId: o.id, where: '自身' });
+          if (id && add(id, amount.n, label)) grants.push({ id, n: amount.n, tick: amount.tick || amount.n || 1, capped: !!amount.capped, sourceId: o.id, ownerId: o.id, where: '自身' });
         }
       }
       const generic = /([^。；]{0,80}?)(核心)?盟约层数\s*[+＋]\s*(\d+)\s*([^。；【]*)/g;
@@ -962,7 +963,7 @@
         const around = prefix + (m[4] || '');
         const amount = clauseAmount(m[3], around);
         if (/层数最多/.test(prefix)) {
-          if (!amount.skip) deferred.push({ o, n: amount.n, capped: amount.capped });
+          if (!amount.skip) deferred.push({ o, n: amount.n, tick: amount.tick || amount.n || 1, capped: amount.capped });
           else note('', o.name + '：层数最多的盟约按触发次数叠层，原文没有写出可计入的固定层数');
           continue;
         }
@@ -979,7 +980,7 @@
           const bonds = (person.bonds || []).filter((id) => bondOf(id) && (!coreOnly || isCore(id)) && bondActivated(id, counts));
           if (!bonds.length) note('', o.name + '：已激活的' + (coreOnly ? '核心' : '') + '盟约目前没有可计入的对象');
           for (const id of bonds) {
-            if (add(id, amount.n, label)) grants.push({ id, n: amount.n, capped: !!amount.capped, sourceId: o.id, ownerId: /获得特质/.test(prefix) ? person.id : o.id, where });
+            if (add(id, amount.n, label)) grants.push({ id, n: amount.n, tick: amount.tick || amount.n || 1, capped: !!amount.capped, sourceId: o.id, ownerId: /获得特质/.test(prefix) ? person.id : o.id, where });
           }
         }
       }
@@ -995,7 +996,7 @@
       }
       const label = gain(item.o.name, item.n, item.capped, '当前层数最多的盟约');
       if (winners.length === 1 && add(winners[0], item.n, label)) {
-        grants.push({ id: winners[0], n: item.n, capped: !!item.capped, sourceId: item.o.id, ownerId: item.o.id, where: '当前层数最多的盟约' });
+        grants.push({ id: winners[0], n: item.n, tick: item.tick || item.n || 1, capped: !!item.capped, sourceId: item.o.id, ownerId: item.o.id, where: '当前层数最多的盟约' });
       } else if (winners.length !== 1) note('', item.o.name + '：写的是层数最多的盟约，当前不止一个盟约同为 ' + (max < 0 ? 0 : max) + ' 层，这 ' + item.n + ' 层没有算进某一个盟约');
     }
     const spotOf = (ex, person) => ex.where === 'front' ? '身前的' + person.name : (ex.where === 'around' ? '周围的' + person.name : person.name);
@@ -1024,12 +1025,15 @@
       }
       return list;
     };
+    const capBoost = [];
     for (const ex of capMods) {
       for (const target of targetsOf(ex)) {
-        for (const hit of grants) {
+        for (let i = 0; i < grants.length; i++) {
+          const hit = grants[i];
           if (!hit.capped || hit.ownerId !== target.id) continue;
           const addN = ex.pct ? Math.floor(hit.n * ex.n / 100) : ex.n;
           if (!(addN > 0)) continue;
+          capBoost[i] = (capBoost[i] || 0) + addN;
           const spot = spotOf(ex, target);
           add(hit.id, addN, gain(ex.o.name, addN, false, hit.where && hit.where !== '自身' ? spot + '（' + hit.where + '）' : spot));
         }
@@ -1040,10 +1044,17 @@
       const [dc, dr] = facingStep(ex.place.facing);
       const front = operatorAt(ex.place.col + dc, ex.place.row + dr);
       if (!front) continue;
-      for (const hit of grants) {
+      for (let i = 0; i < grants.length; i++) {
+        const hit = grants[i];
         if (hit.ownerId !== front.id) continue;
+        // 每次提升额外 +N：有「至多」时按有效上限÷每次加层计次数；无上限的固定加层只算一次提升。
+        const tick = hit.tick > 0 ? hit.tick : 1;
+        const effective = hit.n + (hit.capped ? (capBoost[i] || 0) : 0);
+        const times = hit.capped ? Math.floor(effective / tick) : 1;
+        const addN = times * ex.n;
+        if (!(addN > 0)) continue;
         const spot = '身前的' + front.name + (hit.where && hit.where !== '自身' ? '（' + hit.where + '）' : '');
-        add(hit.id, ex.n, gain(ex.o.name, ex.n, false, spot));
+        add(hit.id, addN, gain(ex.o.name, addN, false, spot));
       }
     }
     return { totals, lines, notes, loose };
