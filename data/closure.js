@@ -2408,7 +2408,9 @@ window.SP_SOURCES.closure = {
     },
     "char_612_accast": {
       "name": "Pith",
-      "bonds": [],
+      "bonds": [
+        "mani"
+      ],
       "trait": "",
       "eliteTrait": "",
       "inPool": false,

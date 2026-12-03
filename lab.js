@@ -150,15 +150,15 @@
     if (maps.some((m) => m.id === data.mapId)) mapId = data.mapId;
     if (data.field === 0 || data.field === 1) field = data.field;
   }
-  function commit() {
+  function commit(opt) {
     const snap = snapshot();
-    if (history[cursor] === snap) { save(); paint(); return; }
+    if (history[cursor] === snap) { save(); paint(opt); return; }
     history.splice(cursor + 1);
     history.push(snap);
     if (history.length > 80) { history.shift(); }
     cursor = history.length - 1;
     save();
-    paint();
+    paint(opt);
   }
   function undo() {
     if (cursor <= 0) return;
@@ -261,8 +261,7 @@
     bench = bench.map((x) => x === id ? '' : x);
     placements.push({ operatorId: id, col, row, facing: prev ? prev.facing : 'right' });
     rangeId = id;
-    // 棋盘上换格子只改位置。右边正在看的盟约或详情留在原地，不因这次移动跳回顶部。
-    if (!prev) selected = id;
+    // 放下只改位置。详情只在点干员库、点备战、点棋盘上的 i 时打开。
     commit();
   }
   function toBenchFirst(id) {
@@ -292,7 +291,6 @@
         bench[slot] = occ.operatorId;
         placements.push({ operatorId: id, col, row, facing: 'right' });
         rangeId = id;
-        selected = id;
         commit();
         return;
       }
@@ -564,6 +562,44 @@
     const labels = window.SP_MAPS?.fieldLabels || [];
     return labels[i] || ('场地 ' + (i + 1));
   }
+  let mapToken = 0;
+  function mapSrc(file) { return file ? ('assets/maps/' + file) : ''; }
+  function preloadMaps() {
+    for (const m of maps) for (const file of (m.fields || [])) {
+      const im = new Image();
+      im.decoding = 'async';
+      im.src = mapSrc(file);
+    }
+  }
+  function showMapImage(src) {
+    const imgEl = $('mapImg');
+    const shot = imgEl.parentElement;
+    if (!src) { imgEl.removeAttribute('src'); return; }
+    if (imgEl.getAttribute('src') === src && imgEl.complete && imgEl.naturalWidth > 0) {
+      shot.classList.remove('is-loading', 'is-broken');
+      return;
+    }
+    const token = ++mapToken;
+    shot.classList.add('is-loading');
+    shot.classList.remove('is-broken');
+    const finish = (ok, url) => {
+      if (token !== mapToken) return;
+      shot.classList.remove('is-loading');
+      shot.classList.toggle('is-broken', !ok);
+      if (ok) imgEl.src = url;
+    };
+    const load = (url, retry) => {
+      const pre = new Image();
+      pre.onload = () => finish(true, url);
+      pre.onerror = () => {
+        if (token !== mapToken) return;
+        if (!retry) load(src + '?retry=1', true);
+        else finish(false);
+      };
+      pre.src = url;
+    };
+    load(src, false);
+  }
   function paintMap() {
     const map = currentMap();
     const bar = $('mapbar');
@@ -578,8 +614,7 @@
     bar.innerHTML = tabs + '<span class="field-tabs">' + fields + '</span>';
     const file = map?.fields?.[field] || map?.fields?.[0];
     const imgEl = $('mapImg');
-    const src = file ? ('assets/maps/' + file) : '';
-    if (imgEl.getAttribute('src') !== src) imgEl.src = src;
+    showMapImage(mapSrc(file));
     imgEl.alt = map ? ('战场 ' + (map.label || map.id) + ' ' + fieldLabel(field)) : '';
     imgEl.parentElement.dataset.field = String(field);
   }
@@ -1072,6 +1107,15 @@
         }
       }
     }
+    /* 调和激活后，每条核心盟约人数 +1，并把在场的调和干员记进这些盟约。备战区不算，多名调和也只 +1。 */
+    const maniPeople = people.filter((o) => (o.bonds || []).includes('mani'));
+    if (maniPeople.length) {
+      for (const id of CORE_BONDS) {
+        counts[id] = (counts[id] || 0) + 1;
+        const bucket = who[id] = who[id] || [];
+        for (const o of maniPeople) if (!bucket.some((x) => x.id === o.id)) bucket.push(o);
+      }
+    }
     return { people, counts, who, waiting, layerState: bondLayerState(counts) };
   }
   function layersNow(id, layerState) {
@@ -1470,7 +1514,8 @@
       };
       const activeIds = new Set((who[id] || []).map((o) => o.id));
       const benchIds = new Set((waiting[id] || []).map((o) => o.id));
-      const library = list.filter((o) => (o.bonds || []).includes(id) && !activeIds.has(o.id) && !benchIds.has(o.id));
+      const nativeHere = (who[id] || []).some((o) => (o.bonds || []).includes(id)) || (waiting[id] || []).some((o) => (o.bonds || []).includes(id));
+      const library = nativeHere ? list.filter((o) => (o.bonds || []).includes(id) && !activeIds.has(o.id) && !benchIds.has(o.id)) : [];
       const faces = (who[id] || []).map((o) => face(o, false)).join('') +
         (waiting[id] || []).map((o) => face(o, true)).join('') +
         (forSheet ? '' : library.map((o) => face(o, true)).join(''));
@@ -1606,12 +1651,13 @@
     paintCalc();
   }
 
-  function paint() {
-    paintFilters();
-    paintRoster();
-    paintMap();
-    paintBoard();
-    paintSide();
+  function paint(opt) {
+    const part = opt || { filters: true, roster: true, map: true, board: true, side: true };
+    if (part.filters) paintFilters();
+    if (part.roster) paintRoster();
+    if (part.map) paintMap();
+    if (part.board) paintBoard();
+    if (part.side) paintSide();
   }
 
   function sheetTitle() {
@@ -1823,10 +1869,14 @@
   $('mapbar').addEventListener('click', (e) => {
     const mapBtn = e.target.closest('[data-map]');
     if (mapBtn) {
+      if (mapBtn.dataset.map === mapId && field === 0) return;
       mapId = mapBtn.dataset.map;
       field = 0;
       const moved = pullIllegal();
-      commit();
+      // 换图只重画地图和棋盘。干员库有几百张头像，整表重画会把这次加载拖住。
+      commit(moved
+        ? { map: true, board: true, roster: true, side: true }
+        : { map: true, board: true });
       if (moved) toast('换图后站不住的干员已放到备战区');
       return;
     }
@@ -1874,12 +1924,14 @@
     const el = e.target.closest('[data-id]');
     if (!el || el.getAttribute('draggable') !== 'true') return;
     dragId = el.dataset.id;
+    // 松手后浏览器还会补一次 click。拖动一开始就挡住它，避免刚放下又打开详情。
+    suppressClick = Date.now() + 400;
     e.dataTransfer.setData('text/plain', dragId);
     e.dataTransfer.effectAllowed = 'move';
   });
   document.addEventListener('dragend', () => {
     dragId = '';
-    suppressClick = Date.now() + 250;
+    suppressClick = Date.now() + 400;
     document.querySelectorAll('.over').forEach((el) => el.classList.remove('over'));
   });
   $('board').addEventListener('dragover', (e) => {
@@ -2069,4 +2121,5 @@
   history.push(snapshot());
   cursor = 0;
   paint();
+  preloadMaps();
 })();

@@ -304,6 +304,17 @@ img { display: block; }
   object-fit: cover;
   object-position: center 35.9%;
 }
+.mapshot.is-loading img { opacity: .45; }
+.mapshot.is-broken img { opacity: .15; }
+.mapshot.is-broken::after {
+  content: '这张地图没有加载出来';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
 .mapshot[data-field="1"] { aspect-ratio: 900 / 360; }
 .mapshot[data-field="1"] img { object-position: center top; }
 .cell.mk-ground { --tile: #e5f6ec; --tile-line: #2f9e62; }
