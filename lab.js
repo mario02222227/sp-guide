@@ -1,6 +1,7 @@
 /* 摆阵。进来就是棋盘：选人、放下、看场上盟约和羁绊层数。
    不是海报的另一种画法。这一页自己的一图流只拍当前棋盘、备战、场上盟约和理论层数。
    层数只引用特质原文：写出的固定加层和「至多」上限按羁绊相加，按次数触发又没有上限的不编造次数。
+   「获得时」在投资人激活后按 2 次计（100 层后 3 次）；有「至多」的仍受同一上限。铃兰会再触发身前干员的「获得时」。
    理论伤害另用一份可改的层数，按盟约原文里的加减乘除算白字；不改时用特质层数。
    技能只用当前选中的那条：写出的攻击加成、伤害倍率和连击次数算进去，没写数字的间隔变化不算。模组和敌方防御不补。
    叠层上限百分比、固定加层加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」按身前每一次叠层触发计（有「至多」时次数≈有效上限÷每次加层；上限加成跟着抬），不受叠层上限影响。 */
@@ -80,7 +81,7 @@
   let layerSet = {};
   const LAYER_MAX = 999;
   let selected = '';
-  let rangeId = '';
+  let rangeAt = null; // { col, row }：当前点亮攻击范围的那一格
   let listScroll = 0;
   let sheetReason = '';
   let sheetDetail = 'full';
@@ -100,10 +101,10 @@
   ].sort((a, b) => a[1].localeCompare(b[1], 'zh'));
   let shownDetail = '';
   let shownRange = '';
-  let boardIds = new Set();
+  let boardCells = new Set();
   let leavingDetail = false;
   let leaveTimer = 0;
-  let dragId = '';
+  let drag = null; // { id, from: 'pool'|'board'|'bench', col?, row?, bench? }
   let suppressClick = 0;
   const filter = { q: '', tier: new Set(), kind: new Set(), trigger: new Set(), bond: new Set() };
   let filtersOpen = true;
@@ -138,6 +139,15 @@
   }
   function placed(id) { return placements.find((p) => p.operatorId === id) || null; }
   function onBench(id) { return bench.includes(id); }
+  function cellKey(col, row) { return Number(col) + ',' + Number(row); }
+  function sameCell(a, col, row) { return a && Number(a.col) === Number(col) && Number(a.row) === Number(row); }
+  function instanceKey(o, place, benchIndex) {
+    if (place) return o.id + '@' + cellKey(place.col, place.row);
+    if (benchIndex != null && benchIndex >= 0) return o.id + '@b' + benchIndex;
+    return o.id + '@loose';
+  }
+  function clearRange() { rangeAt = null; }
+  function setRange(col, row) { rangeAt = { col: Number(col), row: Number(row) }; }
 
   function snapshot() {
     return JSON.stringify({ placements, bench, mapId, field, picks });
@@ -196,18 +206,16 @@
         layerSet[id] = Math.min(LAYER_MAX, v);
       }
     }
-    const seen = new Set();
     const cells = new Set();
     placements = [];
     for (const p of (raw.placements || [])) {
-      if (!p || !op(p.operatorId) || seen.has(p.operatorId)) continue;
+      if (!p || !op(p.operatorId)) continue;
       const col = Number(p.col);
       const row = Number(p.row);
       if (!Number.isInteger(col) || !Number.isInteger(row)) continue;
       if (col < 0 || col >= COLS || row < 0 || row >= ROWS || isGate(col, row)) continue;
-      const key = col + ',' + row;
+      const key = cellKey(col, row);
       if (cells.has(key)) continue;
-      seen.add(p.operatorId);
       cells.add(key);
       const facing = FACE_NEXT[p.facing] ? p.facing : 'right';
       placements.push({ operatorId: p.operatorId, col, row, facing });
@@ -216,8 +224,7 @@
     let i = 0;
     for (const id of (raw.bench || [])) {
       if (i >= BENCH) break;
-      if (!op(id) || seen.has(id)) continue;
-      seen.add(id);
+      if (!op(id)) continue;
       bench[i++] = id;
     }
   }
@@ -228,9 +235,9 @@
     if (facing === 'left') return [-y, -x];
     return [x, -y];
   }
-  function rangeCells(id) {
-    const o = op(id);
-    const p = placed(id);
+  function rangeCellsAt(col, row) {
+    const p = at(col, row);
+    const o = p ? op(p.operatorId) : null;
     const grid = Array.isArray(o?.rangeGrid) ? o.rangeGrid : [];
     if (!o || !p || !grid.length) return [];
     const out = [];
@@ -239,130 +246,152 @@
       const y = Number(pair[1]);
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       const [dc, dr] = rotateRange(x, y, p.facing);
-      const col = p.col + dc;
-      const row = p.row + dr;
-      if (col < 0 || col >= COLS || row < 0 || row >= ROWS) continue;
+      const c = p.col + dc;
+      const r = p.row + dr;
+      if (c < 0 || c >= COLS || r < 0 || r >= ROWS) continue;
       if (dc === 0 && dr === 0) continue;
-      out.push(col + ',' + row);
+      out.push(cellKey(c, r));
     }
     return out;
   }
 
-  function put(id, col, row) {
+  /* from: pool 新放一份；board 挪这一格；bench 从指定备战格上场。同名可以并存。 */
+  function dropOnBoard(src, col, row) {
+    const id = src?.id;
     const o = op(id);
     if (!o) return;
     const why = denyDeploy(o, col, row);
     if (why) { toast(why); return; }
-    const prev = placed(id);
     const occ = at(col, row);
-    if (occ && occ.operatorId !== id) { toast('这个格子有人'); return; }
-    if (prev && prev.col === col && prev.row === row) return;
-    placements = placements.filter((p) => p.operatorId !== id);
-    bench = bench.map((x) => x === id ? '' : x);
-    placements.push({ operatorId: id, col, row, facing: prev ? prev.facing : 'right' });
-    rangeId = id;
+    if (src.from === 'board' && sameCell(src, col, row)) return;
+
+    if (src.from === 'board') {
+      const prev = at(src.col, src.row);
+      if (!prev || prev.operatorId !== id) return;
+      if (occ) {
+        const back = denyDeploy(op(occ.operatorId), prev.col, prev.row);
+        if (back) { toast(back); return; }
+        const a = prev.col; const b = prev.row;
+        prev.col = occ.col; prev.row = occ.row;
+        occ.col = a; occ.row = b;
+        setRange(col, row);
+        commit();
+        return;
+      }
+      prev.col = col; prev.row = row;
+      setRange(col, row);
+      commit();
+      return;
+    }
+
+    if (src.from === 'bench') {
+      const slot = Number(src.bench);
+      if (!(slot >= 0) || bench[slot] !== id) return;
+      if (occ) {
+        bench[slot] = occ.operatorId;
+        placements = placements.filter((p) => p !== occ);
+        placements.push({ operatorId: id, col, row, facing: 'right' });
+        setRange(col, row);
+        commit();
+        return;
+      }
+      bench[slot] = '';
+      placements.push({ operatorId: id, col, row, facing: 'right' });
+      setRange(col, row);
+      commit();
+      return;
+    }
+
+    if (occ) { toast('这个格子有人'); return; }
+    placements.push({ operatorId: id, col, row, facing: 'right' });
+    setRange(col, row);
     // 放下只改位置。详情只在点干员库、点备战、点棋盘上的 i 时打开。
     commit();
   }
   function toBenchFirst(id) {
     const o = op(id);
     if (!o) return;
-    if (bench.includes(id)) { selected = id; rangeId = ''; paint(); toast('已经在备战区'); return; }
-    if (placed(id)) { selected = id; rangeId = id; paint(); toast('已经在棋盘上'); return; }
     const slot = bench.indexOf('');
     if (slot < 0) { toast('备战区满了'); return; }
     bench[slot] = id;
     selected = id;
-    rangeId = '';
+    clearRange();
     commit();
   }
-  function moveOrSwap(id, col, row) {
-    const o = op(id);
-    if (!o) return;
-    const why = denyDeploy(o, col, row);
-    if (why) { toast(why); return; }
-    const prev = placed(id);
-    const occ = at(col, row);
-    if (occ && occ.operatorId !== id) {
-      if (!prev) {
-        const slot = bench.indexOf(id);
-        if (slot < 0) { toast('这个格子有人'); return; }
-        placements = placements.filter((p) => p.operatorId !== occ.operatorId);
-        bench[slot] = occ.operatorId;
-        placements.push({ operatorId: id, col, row, facing: 'right' });
-        rangeId = id;
-        commit();
-        return;
-      }
-      const back = denyDeploy(op(occ.operatorId), prev.col, prev.row);
-      if (back) { toast(back); return; }
-      const a = prev.col; const b = prev.row;
-      prev.col = occ.col; prev.row = occ.row;
-      occ.col = a; occ.row = b;
-      rangeId = id;
-      commit();
-      return;
-    }
-    put(id, col, row);
-  }
-  function rotate(id) {
-    const p = placed(id);
+  function rotateAt(col, row) {
+    const p = at(col, row);
     if (!p) return;
     p.facing = FACE_NEXT[p.facing] || 'right';
-    rangeId = id;
+    setRange(col, row);
     // 转向只改朝向。右边正在看的内容留在原地，不因这次点击跳回顶部。
     commit();
   }
-  function removeId(id) {
-    const before = snapshot();
-    placements = placements.filter((p) => p.operatorId !== id);
-    bench = bench.map((x) => x === id ? '' : x);
-    if (rangeId === id) rangeId = '';
-    if (selected === id) selected = '';
-    if (snapshot() === before) return;
+  function removeAt(col, row) {
+    const p = at(col, row);
+    if (!p) return;
+    const id = p.operatorId;
+    placements = placements.filter((x) => x !== p);
+    if (sameCell(rangeAt, col, row)) clearRange();
+    if (selected === id && !placed(id) && !onBench(id)) selected = '';
     commit();
   }
-  function toBench(id, index) {
-    if (!op(id)) return;
+  function removeBench(index) {
+    const id = bench[index];
+    if (!id) return;
+    bench[index] = '';
+    if (selected === id && !placed(id) && !onBench(id)) selected = '';
+    commit();
+  }
+  function removeOne(id) {
+    const p = placed(id);
+    if (p) { removeAt(p.col, p.row); return; }
+    const i = bench.indexOf(id);
+    if (i >= 0) removeBench(i);
+  }
+  function dropOnBench(src, index) {
+    const id = src?.id;
+    if (!op(id) || !(index >= 0) || index >= BENCH) return;
     const slot = bench[index];
-    const prev = placed(id);
-    const fromBench = bench.indexOf(id);
-    if (slot && slot !== id && !prev && fromBench < 0) { toast('这个备战位有人'); return; }
-    if (slot && slot !== id && prev) {
-      const face = prev.facing;
-      const col = prev.col;
-      const row = prev.row;
-      placements = placements.filter((p) => p.operatorId !== id && p.operatorId !== slot);
-      placements.push({ operatorId: slot, col, row, facing: face });
-      bench = bench.map((x) => x === id ? '' : x);
-      bench[index] = id;
-      if (rangeId === id) rangeId = slot;
-      commit();
-      return;
-    }
-    if (fromBench >= 0 && slot === id) return;
-    if (fromBench >= 0 && !slot) {
-      bench[fromBench] = '';
+
+    if (src.from === 'bench') {
+      const from = Number(src.bench);
+      if (!(from >= 0) || bench[from] !== id) return;
+      if (from === index) return;
+      bench[from] = slot;
       bench[index] = id;
       commit();
       return;
     }
-    if (fromBench >= 0 && slot) {
-      bench[fromBench] = slot;
+
+    if (src.from === 'board') {
+      const prev = at(src.col, src.row);
+      if (!prev || prev.operatorId !== id) return;
+      if (slot) {
+        const why = denyDeploy(op(slot), prev.col, prev.row);
+        if (why) { toast(why); return; }
+        prev.operatorId = slot;
+        prev.facing = 'right';
+        bench[index] = id;
+        if (sameCell(rangeAt, src.col, src.row)) setRange(src.col, src.row);
+        commit();
+        return;
+      }
+      placements = placements.filter((p) => p !== prev);
       bench[index] = id;
+      if (sameCell(rangeAt, src.col, src.row)) clearRange();
       commit();
       return;
     }
-    placements = placements.filter((p) => p.operatorId !== id);
-    bench = bench.map((x) => x === id ? '' : x);
+
+    if (slot) { toast('这个备战位有人'); return; }
     bench[index] = id;
-    if (rangeId === id) rangeId = '';
+    clearRange();
     commit();
   }
   function clearBoard() {
     if (!placements.length) { toast('棋盘已经是空的'); return; }
     placements = [];
-    rangeId = '';
+    clearRange();
     commit();
   }
 
@@ -514,10 +543,15 @@
     const base = queriedOps();
     const chosen = selectedFilters();
     const button = (o) => {
-      const where = placed(o.id) ? '场上' : (onBench(o.id) ? '备战' : '');
+      const nBoard = placements.filter((p) => p.operatorId === o.id).length;
+      const nBench = bench.filter((x) => x === o.id).length;
+      const where = [
+        nBoard ? ('场上' + (nBoard > 1 ? '×' + nBoard : '')) : '',
+        nBench ? ('备战' + (nBench > 1 ? '×' + nBench : '')) : ''
+      ].filter(Boolean).join(' · ');
       const bonds = (o.bonds || []).filter(bondOf);
       const ordered = bonds.filter(isCore).concat(bonds.filter((id) => !isCore(id)));
-      return '<button class="op' + (selected === o.id ? ' selected' : '') + '" type="button" draggable="true" data-id="' + esc(o.id) + '" style="--tier:' + tierColor(o) + '" title="拖到棋盘或备战区，双击放入备战区">' +
+      return '<button class="op' + (selected === o.id ? ' selected' : '') + '" type="button" draggable="true" data-id="' + esc(o.id) + '" data-from="pool" style="--tier:' + tierColor(o) + '" title="拖到棋盘或备战区，双击再放一份进备战区">' +
         img(avatar(o), o.name).replace('<img ', '<img class="avatar" ') +
         '<span class="op-main"><span class="op-top"><span class="op-name">' + esc(o.name) + '</span>' +
           (tierKey(o) ? '<span class="tag">' + esc(tierKey(o)) + '</span>' : '') +
@@ -639,14 +673,18 @@
     if (tile === 'ground' || tile === 'high') return '';
     return '这里不能放';
   }
-  function canDrop(id, col, row) {
+  function canDrop(src, col, row) {
+    const id = src?.id;
     const o = op(id);
     if (!o || denyDeploy(o, col, row)) return false;
     const occ = at(col, row);
-    if (!occ || occ.operatorId === id) return true;
-    if (onBench(id)) return true;
-    const prev = placed(id);
-    return !!(prev && !denyDeploy(op(occ.operatorId), prev.col, prev.row));
+    if (!occ) return true;
+    if (src.from === 'board') {
+      if (sameCell(src, col, row)) return true;
+      return !denyDeploy(op(occ.operatorId), src.col, src.row);
+    }
+    if (src.from === 'bench') return true;
+    return false;
   }
   function pullIllegal() {
     const dropped = [];
@@ -658,11 +696,10 @@
     if (!dropped.length) return false;
     placements = keep;
     for (const id of dropped) {
-      if (bench.includes(id)) continue;
       const slot = bench.indexOf('');
       if (slot >= 0) bench[slot] = id;
     }
-    if (dropped.includes(rangeId)) rangeId = '';
+    if (rangeAt && !at(rangeAt.col, rangeAt.row)) clearRange();
     return true;
   }
   function adoptCells(key, g) {
@@ -756,14 +793,18 @@
   }
 
   function boardCellsHtml(forSheet) {
-    const range = (!forSheet && rangeId) ? new Set(rangeCells(rangeId)) : new Set();
-    const origin = forSheet ? null : placed(rangeId);
-    const flashRange = !forSheet && !!(rangeId && rangeId !== shownRange);
+    const rangeKey = rangeAt ? cellKey(rangeAt.col, rangeAt.row) : '';
+    const range = (!forSheet && rangeAt) ? new Set(rangeCellsAt(rangeAt.col, rangeAt.row)) : new Set();
+    const origin = (!forSheet && rangeAt) ? at(rangeAt.col, rangeAt.row) : null;
+    const flashRange = !forSheet && !!(rangeKey && rangeKey !== shownRange);
     const arrived = new Set();
     if (!forSheet) {
-      shownRange = rangeId || '';
-      for (const p of placements) if (!boardIds.has(p.operatorId)) arrived.add(p.operatorId);
-      boardIds = new Set(placements.map((p) => p.operatorId));
+      shownRange = rangeKey;
+      for (const p of placements) {
+        const key = cellKey(p.col, p.row);
+        if (!boardCells.has(key)) arrived.add(key);
+      }
+      boardCells = new Set(placements.map((p) => cellKey(p.col, p.row)));
     }
     let html = '';
     for (let row = 0; row < ROWS; row++) {
@@ -773,19 +814,20 @@
         const cls = ['cell'];
         if (kind) cls.push('gate', kind);
         else cls.push('mk-' + tile);
-        if (range.has(col + ',' + row)) cls.push(flashRange ? 'range range-in' : 'range');
+        if (range.has(cellKey(col, row))) cls.push(flashRange ? 'range range-in' : 'range');
         if (origin && origin.col === col && origin.row === row) cls.push('origin');
         const p = at(col, row);
         const o = p ? op(p.operatorId) : null;
         let inner = '';
         if (o) {
           const faceLabel = { right: '朝右', down: '朝下', left: '朝左', up: '朝上' }[p.facing] || '';
+          const here = cellKey(col, row);
           const tools = forSheet ? '' : '<div class="tools">' +
-            '<button class="info" type="button" data-detail="' + esc(o.id) + '" aria-label="详情" title="详情">i</button>' +
-            '<button class="x" type="button" data-off="' + esc(o.id) + '" aria-label="移出" title="移出">×</button></div>';
+            '<button class="info" type="button" data-detail="' + esc(o.id) + '" data-col="' + col + '" data-row="' + row + '" aria-label="详情" title="详情">i</button>' +
+            '<button class="x" type="button" data-off-col="' + col + '" data-off-row="' + row + '" aria-label="移出" title="移出">×</button></div>';
           inner = tools +
-            '<div class="unit' + (!forSheet && selected === o.id ? ' picked' : '') + (!forSheet && arrived.has(o.id) ? ' arrive' : '') + '"' +
-            (forSheet ? '' : ' draggable="true" data-id="' + esc(o.id) + '"') + ' style="--tier:' + tierColor(o) + '">' +
+            '<div class="unit' + (!forSheet && selected === o.id ? ' picked' : '') + (!forSheet && arrived.has(here) ? ' arrive' : '') + '"' +
+            (forSheet ? '' : ' draggable="true" data-id="' + esc(o.id) + '" data-from="board" data-col="' + col + '" data-row="' + row + '"') + ' style="--tier:' + tierColor(o) + '">' +
             img(avatar(o), o.name) +
             '</div>' +
             '<div class="under"><span class="dir" data-dir="' + esc(p.facing) + '" title="' + esc(faceLabel) + '"></span>' + kitHtml(o) + '</div>';
@@ -793,7 +835,7 @@
         if (o) cls.push('has');
         const label = o ? o.name : (kind ? MARK_LABEL[kind] : (MARK_LABEL[tile] || '不能放'));
         html += '<div class="' + cls.join(' ') + '" data-col="' + col + '" data-row="' + row + '" role="gridcell" aria-label="' + esc(label) + '"' +
-          (!forSheet && o ? ' draggable="true" data-id="' + esc(o.id) + '"' : '') + '>' + inner + '</div>';
+          (!forSheet && o ? ' draggable="true" data-id="' + esc(o.id) + '" data-from="board"' : '') + '>' + inner + '</div>';
       }
     }
     return html;
@@ -803,9 +845,9 @@
       const o = id ? op(id) : null;
       if (!o) return '<div class="bench-slot" data-bench="' + i + '" role="listitem" aria-label="备战空位"></div>';
       return '<div class="bench-slot on' + (!forSheet && selected === o.id ? ' picked' : '') + '" data-bench="' + i + '" role="listitem" aria-label="' + esc(o.name) + '"' +
-        (forSheet ? '' : ' draggable="true" data-id="' + esc(o.id) + '"') + ' style="--tier:' + tierColor(o) + '">' +
+        (forSheet ? '' : ' draggable="true" data-id="' + esc(o.id) + '" data-from="bench"') + ' style="--tier:' + tierColor(o) + '">' +
         img(avatar(o), o.name) +
-        (forSheet ? '' : '<button class="x" type="button" data-off="' + esc(o.id) + '" aria-label="移出备战">×</button>') + '</div>';
+        (forSheet ? '' : '<button class="x" type="button" data-off-bench="' + i + '" aria-label="移出备战">×</button>') + '</div>';
     }).join('');
   }
   function paintBoard() {
@@ -859,28 +901,42 @@
     if (facing === 'up') return [0, -1];
     return [1, 0];
   }
-  function operatorAt(col, row) {
+  function placementAt(col, row) {
     if (col < 0 || row < 0 || col >= COLS || row >= ROWS) return null;
-    const hit = placements.find((p) => p.col === col && p.row === row);
+    return placements.find((p) => p.col === col && p.row === row) || null;
+  }
+  function operatorAt(col, row) {
+    const hit = placementAt(col, row);
     return hit ? op(hit.operatorId) : null;
   }
-  function clauseRecipients(o, place, clause) {
+  function clauseRecipients(o, place, clause, selfKey) {
     const front = /身前/.test(clause);
     const behind = /身后/.test(clause);
     const selfWord = /自身/.test(clause);
     const selfMeansNeighbor = front && /身前[^。]*自身/.test(clause) && !/自身[^。]*身前/.test(clause);
-    const ids = [];
-    const add = (person) => { if (person && !ids.includes(person.id)) ids.push(person.id); };
-    if ((selfWord && !selfMeansNeighbor) || (!selfWord && !front && !behind)) add(o);
+    const out = [];
+    const seen = new Set();
+    const add = (person, key) => {
+      if (!person || !key || seen.has(key)) return;
+      seen.add(key);
+      out.push({ person, key });
+    };
+    if ((selfWord && !selfMeansNeighbor) || (!selfWord && !front && !behind)) add(o, selfKey);
     if (place && (front || behind)) {
       const [dc, dr] = facingStep(place.facing);
       const steps = /两格/.test(clause) ? 2 : 1;
       for (let i = 1; i <= steps; i++) {
-        if (front) add(operatorAt(place.col + dc * i, place.row + dr * i));
-        if (behind) add(operatorAt(place.col - dc * i, place.row - dr * i));
+        const take = (c, r) => {
+          const hit = placementAt(c, r);
+          if (!hit) return;
+          const person = op(hit.operatorId);
+          if (person) add(person, instanceKey(person, hit));
+        };
+        if (front) take(place.col + dc * i, place.row + dr * i);
+        if (behind) take(place.col - dc * i, place.row - dr * i);
       }
     }
-    return ids.map(op).filter(Boolean);
+    return out;
   }
   function clauseAmount(plus, around) {
     const tick = Number(plus) || 0;
@@ -890,12 +946,36 @@
     if (/每有|每名|每次|每消耗|每获得|击倒|被击倒|等同于|根据/.test(around || '')) return { n: 0, tick: 0, capped: false, skip: true };
     return { n: tick, tick, capped: false, skip: false };
   }
-  function bondLayerState(counts) {
+  function timingAt(raw, index) {
+    /* 匹配常从句首开始，<获得时> 落在 match 内部，不能只看 index 之前。 */
+    const text = String(raw || '');
+    const slice = text.slice(0, Math.min(text.length, Math.max(0, index) + 96));
+    const clauseStart = Math.max(slice.lastIndexOf('；') + 1, slice.lastIndexOf('。') + 1, 0);
+    const clause = slice.slice(clauseStart);
+    let last = '';
+    const re = /<([^<>]{1,24})>/g;
+    let m;
+    while ((m = re.exec(clause))) last = m[1];
+    return last;
+  }
+  function obtainRetriggerSteps(raw) {
+    const m = String(raw || '').match(/触发身前([一两])格的其他干员的[“"‘']获得时[”"’']类效果/);
+    if (!m) return 0;
+    return m[1] === '两' ? 2 : 1;
+  }
+  function investTriggerTimes(counts) {
+    if (!bondActivated('invest', counts)) return 1;
+    if (Object.prototype.hasOwnProperty.call(layerSet, 'invest') && layerSet.invest >= 100) return 3;
+    return 2;
+  }
+  function bondLayerState(counts, investTimes) {
+    if (!(investTimes > 0)) investTimes = investTriggerTimes(counts);
     const totals = {};
     const lines = {};
     const notes = {};
     const loose = [];
     const deferred = [];
+    const cappedObtain = new Set();
     const add = (id, n, line) => {
       if (!bondOf(id) || !(n > 0)) return;
       totals[id] = (totals[id] || 0) + n;
@@ -912,37 +992,37 @@
       const list = notes[id] = notes[id] || [];
       if (!list.includes(text)) list.push(text);
     };
+    const scaleObtain = (amount, isObtain) => {
+      if (!isObtain || !(investTimes > 1) || amount.capped) return { n: amount.n, tag: '' };
+      return { n: amount.n * investTimes, tag: '（投资人×' + investTimes + '）' };
+    };
     const sources = [];
     for (const p of placements) {
       const o = op(p.operatorId);
-      if (o) sources.push({ o, place: p });
+      if (o) sources.push({ o, place: p, key: instanceKey(o, p) });
     }
-    for (const id of bench) {
+    for (let i = 0; i < bench.length; i++) {
+      const id = bench[i];
       const o = op(id);
       if (!o) continue;
       const face = faceOf(o);
-      if (face && /整备区也生效|备战区也生效/.test(face.raw || '')) sources.push({ o, place: null });
+      if (face && /整备区也生效|备战区也生效/.test(face.raw || '')) sources.push({ o, place: null, key: instanceKey(o, null, i) });
     }
     const grants = [];
     const capMods = [];
     const extras = [];
-    for (const { o, place } of sources) {
+    const applyObtainish = (o, place, key, opts) => {
       const raw = faceOf(o)?.raw || '';
-      if (!raw) continue;
-      const extra = raw.match(/身前一格干员提升盟约层数时，每次提升的层数额外\s*[+＋]\s*(\d+)/);
-      if (extra) extras.push({ o, place, n: Number(extra[1]) });
-      const capUp = raw.match(/(身前(?:一格|两格)?|周围八格|场上其他与自身拥有相同盟约的)((?:【[^【】]{1,12}】\s*)*)干员[^。；]*?叠层上限\s*[+＋]\s*(\d+)\s*(%)?/);
-      if (capUp) {
-        const names = [];
-        const br = /【([^【】]{1,12})】/g;
-        let b;
-        while ((b = br.exec(capUp[2] || ''))) if (b[1] !== '盟约' && !names.includes(b[1])) names.push(b[1]);
-        const where = capUp[1].indexOf('身前') === 0 ? 'front' : (capUp[1].indexOf('周围') === 0 ? 'around' : 'allies');
-        capMods.push({ o, place, where, names, n: Number(capUp[3]), pct: capUp[4] === '%' });
-      }
+      if (!raw) return 0;
+      const onlyObtain = !!opts?.onlyObtain;
+      const via = opts?.via || '';
+      const who = via ? (via + '触发的' + o.name) : o.name;
+      let applied = 0;
       const named = /([^。；]{0,80}?)((?:【[^【】]{1,12}】\s*)+)层数\s*[+＋]\s*(\d+)\s*([^。；【]*)/g;
       let m;
       while ((m = named.exec(raw))) {
+        const isObtain = timingAt(raw, m.index) === '获得时';
+        if (onlyObtain && !isObtain) continue;
         const around = m[1] + m[2] + m[4];
         const amount = clauseAmount(m[3], around);
         const names = [];
@@ -950,43 +1030,107 @@
         let b;
         while ((b = br.exec(m[2]))) if (b[1] !== '盟约' && !names.includes(b[1])) names.push(b[1]);
         if (amount.skip || /临时层数/.test(around)) {
-          const why = amount.temporary || /临时层数/.test(around) ? '写的是临时层数，没有算进固定层数' : '按触发次数叠层，原文没有写出可计入的固定层数';
-          for (const name of names) note(bondByName[name], o.name + '：' + why);
+          if (!onlyObtain) {
+            const why = amount.temporary || /临时层数/.test(around) ? '写的是临时层数，没有算进固定层数' : '按触发次数叠层，原文没有写出可计入的固定层数';
+            for (const name of names) note(bondByName[name], o.name + '：' + why);
+          }
           continue;
         }
-        const label = gain(o.name, amount.n, amount.capped, '自身');
+        const scaled = scaleObtain(amount, isObtain);
         for (const name of names) {
           const id = bondByName[name];
-          if (id && add(id, amount.n, label)) grants.push({ id, n: amount.n, tick: amount.tick || amount.n || 1, capped: !!amount.capped, sourceId: o.id, ownerId: o.id, where: '自身' });
+          if (!id) continue;
+          if (amount.capped && isObtain) {
+            const mark = key + '>' + id;
+            if (cappedObtain.has(mark)) continue;
+            cappedObtain.add(mark);
+          }
+          const label = gain(who, scaled.n, amount.capped, '自身') + scaled.tag;
+          if (add(id, scaled.n, label)) {
+            grants.push({ id, n: scaled.n, tick: amount.tick || amount.n || 1, capped: !!amount.capped, sourceKey: key, ownerKey: key, where: '自身', obtain: isObtain });
+            applied += 1;
+          }
         }
       }
       const generic = /([^。；]{0,80}?)(核心)?盟约层数\s*[+＋]\s*(\d+)\s*([^。；【]*)/g;
       while ((m = generic.exec(raw))) {
+        const isObtain = timingAt(raw, m.index) === '获得时';
+        if (onlyObtain && !isObtain) continue;
         const prefix = m[1] || '';
         const around = prefix + (m[4] || '');
         const amount = clauseAmount(m[3], around);
         if (/层数最多/.test(prefix)) {
-          if (!amount.skip) deferred.push({ o, n: amount.n, tick: amount.tick || amount.n || 1, capped: amount.capped });
+          if (onlyObtain) continue;
+          if (!amount.skip) deferred.push({ o, key, n: amount.n, tick: amount.tick || amount.n || 1, capped: amount.capped, obtain: isObtain });
           else note('', o.name + '：层数最多的盟约按触发次数叠层，原文没有写出可计入的固定层数');
           continue;
         }
         if (amount.skip || /临时层数/.test(around)) {
-          const why = amount.temporary || /临时层数/.test(around) ? '写的是临时层数，没有算进固定层数' : '按触发次数叠层，原文没有写出可计入的固定层数';
-          note('', o.name + '：' + why);
+          if (!onlyObtain) {
+            const why = amount.temporary || /临时层数/.test(around) ? '写的是临时层数，没有算进固定层数' : '按触发次数叠层，原文没有写出可计入的固定层数';
+            note('', o.name + '：' + why);
+          }
           continue;
         }
-        const people = clauseRecipients(o, place, prefix);
+        const people = clauseRecipients(o, place, prefix, key);
         const coreOnly = !!m[2] || /核心盟约/.test(prefix);
-        for (const person of people) {
-          const where = person.id === o.id ? '自身' : (/身前/.test(prefix) ? '身前的' + person.name : (/身后/.test(prefix) ? '身后的' + person.name : person.name));
-          const label = gain(o.name, amount.n, amount.capped, where);
-          const bonds = (person.bonds || []).filter((id) => bondOf(id) && (!coreOnly || isCore(id)) && bondActivated(id, counts));
-          if (!bonds.length) note('', o.name + '：已激活的' + (coreOnly ? '核心' : '') + '盟约目前没有可计入的对象');
+        const needActive = !/无需激活盟约/.test(around);
+        const scaled = scaleObtain(amount, isObtain);
+        for (const { person, key: personKey } of people) {
+          const where = personKey === key ? '自身' : (/身前/.test(prefix) ? '身前的' + person.name : (/身后/.test(prefix) ? '身后的' + person.name : person.name));
+          const bonds = (person.bonds || []).filter((id) => bondOf(id) && (!coreOnly || isCore(id)) && (!needActive || bondActivated(id, counts)));
+          if (!bonds.length) {
+            if (!onlyObtain) note('', o.name + '：' + (needActive ? '已激活的' : '') + (coreOnly ? '核心' : '') + '盟约目前没有可计入的对象');
+            continue;
+          }
           for (const id of bonds) {
-            if (add(id, amount.n, label)) grants.push({ id, n: amount.n, tick: amount.tick || amount.n || 1, capped: !!amount.capped, sourceId: o.id, ownerId: /获得特质/.test(prefix) ? person.id : o.id, where });
+            if (amount.capped && isObtain) {
+              const mark = personKey + '>' + id;
+              if (cappedObtain.has(mark)) continue;
+              cappedObtain.add(mark);
+            }
+            const label = gain(who, scaled.n, amount.capped, where) + scaled.tag;
+            if (add(id, scaled.n, label)) {
+              grants.push({ id, n: scaled.n, tick: amount.tick || amount.n || 1, capped: !!amount.capped, sourceKey: key, ownerKey: /获得特质/.test(prefix) ? personKey : key, where, obtain: isObtain });
+              applied += 1;
+            }
           }
         }
       }
+      return applied;
+    };
+    for (const { o, place, key } of sources) {
+      const raw = faceOf(o)?.raw || '';
+      if (!raw) continue;
+      const extra = raw.match(/身前一格干员提升盟约层数时，每次提升的层数额外\s*[+＋]\s*(\d+)/);
+      if (extra) extras.push({ o, place, key, n: Number(extra[1]) });
+      const capUp = raw.match(/(身前(?:一格|两格)?|周围八格|场上其他与自身拥有相同盟约的)((?:【[^【】]{1,12}】\s*)*)干员[^。；]*?叠层上限\s*[+＋]\s*(\d+)\s*(%)?/);
+      if (capUp) {
+        const names = [];
+        const br = /【([^【】]{1,12})】/g;
+        let b;
+        while ((b = br.exec(capUp[2] || ''))) if (b[1] !== '盟约' && !names.includes(b[1])) names.push(b[1]);
+        const where = capUp[1].indexOf('身前') === 0 ? 'front' : (capUp[1].indexOf('周围') === 0 ? 'around' : 'allies');
+        capMods.push({ o, place, key, where, names, n: Number(capUp[3]), pct: capUp[4] === '%' });
+      }
+      applyObtainish(o, place, key, null);
+    }
+    /* 铃兰：进入休整期时，再触发身前干员的「获得时」。投资人激活时，这次触发也按 2/3 次计。有「至多」的获得时仍受同一上限，不因再触发而叠满两遍。 */
+    for (const { o, place, key } of sources) {
+      if (!place) continue;
+      const steps = obtainRetriggerSteps(faceOf(o)?.raw || '');
+      if (!steps) continue;
+      const [dc, dr] = facingStep(place.facing);
+      let hit = 0;
+      for (let i = 1; i <= steps; i++) {
+        const cell = placementAt(place.col + dc * i, place.row + dr * i);
+        if (!cell || (cell.col === place.col && cell.row === place.row)) continue;
+        const other = op(cell.operatorId);
+        if (!other) continue;
+        hit += 1;
+        applyObtainish(other, cell, instanceKey(other, cell), { onlyObtain: true, via: o.name });
+      }
+      if (!hit) note('', o.name + '：身前没有可触发“获得时”的干员');
     }
     for (const item of deferred) {
       const active = Object.keys(bondLibrary).filter((id) => bondActivated(id, counts));
@@ -997,33 +1141,39 @@
         if (n > max) { max = n; winners = [id]; }
         else if (n === max) winners.push(id);
       }
-      const label = gain(item.o.name, item.n, item.capped, '当前层数最多的盟约');
-      if (winners.length === 1 && add(winners[0], item.n, label)) {
-        grants.push({ id: winners[0], n: item.n, tick: item.tick || item.n || 1, capped: !!item.capped, sourceId: item.o.id, ownerId: item.o.id, where: '当前层数最多的盟约' });
-      } else if (winners.length !== 1) note('', item.o.name + '：写的是层数最多的盟约，当前不止一个盟约同为 ' + (max < 0 ? 0 : max) + ' 层，这 ' + item.n + ' 层没有算进某一个盟约');
+      const scaled = scaleObtain({ n: item.n, capped: item.capped }, !!item.obtain);
+      const label = gain(item.o.name, scaled.n, item.capped, '当前层数最多的盟约') + scaled.tag;
+      if (winners.length === 1 && add(winners[0], scaled.n, label)) {
+        grants.push({ id: winners[0], n: scaled.n, tick: item.tick || item.n || 1, capped: !!item.capped, sourceKey: item.key, ownerKey: item.key, where: '当前层数最多的盟约', obtain: !!item.obtain });
+      } else if (winners.length !== 1) note('', item.o.name + '：写的是层数最多的盟约，当前不止一个盟约同为 ' + (max < 0 ? 0 : max) + ' 层，这 ' + scaled.n + ' 层没有算进某一个盟约');
     }
     const spotOf = (ex, person) => ex.where === 'front' ? '身前的' + person.name : (ex.where === 'around' ? '周围的' + person.name : person.name);
     const targetsOf = (ex) => {
       if (!ex.place) return [];
       const list = [];
       const seen = new Set();
-      const push = (person) => {
-        if (!person || seen.has(person.id)) return;
+      const pushPlace = (hit) => {
+        if (!hit) return;
+        const person = op(hit.operatorId);
+        const key = person ? instanceKey(person, hit) : '';
+        if (!person || !key || seen.has(key)) return;
         if (ex.names.length && !ex.names.some((name) => bondByName[name] && (person.bonds || []).includes(bondByName[name]))) return;
-        seen.add(person.id);
-        list.push(person);
+        seen.add(key);
+        list.push({ person, key });
       };
       if (ex.where === 'front') {
         const [dc, dr] = facingStep(ex.place.facing);
-        push(operatorAt(ex.place.col + dc, ex.place.row + dr));
+        pushPlace(placementAt(ex.place.col + dc, ex.place.row + dr));
       } else if (ex.where === 'around') {
-        for (let r = -1; r <= 1; r++) for (let c = -1; c <= 1; c++) if (r || c) push(operatorAt(ex.place.col + c, ex.place.row + r));
+        for (let r = -1; r <= 1; r++) for (let c = -1; c <= 1; c++) if (r || c) pushPlace(placementAt(ex.place.col + c, ex.place.row + r));
       } else {
         const mine = new Set(ex.o.bonds || []);
+        const self = cellKey(ex.place.col, ex.place.row);
         for (const p of placements) {
+          if (cellKey(p.col, p.row) === self) continue;
           const person = op(p.operatorId);
-          if (!person || person.id === ex.o.id) continue;
-          if ((person.bonds || []).some((id) => mine.has(id))) push(person);
+          if (!person) continue;
+          if ((person.bonds || []).some((id) => mine.has(id))) pushPlace(p);
         }
       }
       return list;
@@ -1033,11 +1183,11 @@
       for (const target of targetsOf(ex)) {
         for (let i = 0; i < grants.length; i++) {
           const hit = grants[i];
-          if (!hit.capped || hit.ownerId !== target.id) continue;
+          if (!hit.capped || hit.ownerKey !== target.key) continue;
           const addN = ex.pct ? Math.floor(hit.n * ex.n / 100) : ex.n;
           if (!(addN > 0)) continue;
           capBoost[i] = (capBoost[i] || 0) + addN;
-          const spot = spotOf(ex, target);
+          const spot = spotOf(ex, target.person);
           add(hit.id, addN, gain(ex.o.name, addN, false, hit.where && hit.where !== '自身' ? spot + '（' + hit.where + '）' : spot));
         }
       }
@@ -1045,11 +1195,13 @@
     for (const ex of extras) {
       if (!ex.place) continue;
       const [dc, dr] = facingStep(ex.place.facing);
-      const front = operatorAt(ex.place.col + dc, ex.place.row + dr);
-      if (!front) continue;
+      const frontHit = placementAt(ex.place.col + dc, ex.place.row + dr);
+      const front = frontHit ? op(frontHit.operatorId) : null;
+      if (!front || !frontHit) continue;
+      const frontKey = instanceKey(front, frontHit);
       for (let i = 0; i < grants.length; i++) {
         const hit = grants[i];
-        if (hit.ownerId !== front.id) continue;
+        if (hit.ownerKey !== frontKey) continue;
         // 每次提升额外 +N：有「至多」时按有效上限÷每次加层计次数；无上限的固定加层只算一次提升。
         const tick = hit.tick > 0 ? hit.tick : 1;
         const effective = hit.n + (hit.capped ? (capBoost[i] || 0) : 0);
@@ -1096,7 +1248,11 @@
     const people = placements.map((p) => op(p.operatorId)).filter(Boolean);
     const counts = {};
     const who = {};
+    /* 盟约激活人数只计不同干员：六个复奏仍是 1 人，凑不齐叙拉古。 */
+    const counted = new Set();
     for (const o of people) {
+      if (counted.has(o.id)) continue;
+      counted.add(o.id);
       const seen = new Set();
       for (const id of (o.bonds || [])) {
         if (!id || seen.has(id) || !bondOf(id)) continue;
@@ -1106,9 +1262,11 @@
       }
     }
     const waiting = {};
+    const benchCounted = new Set();
     for (const id of bench) {
       const o = op(id);
-      if (!o) continue;
+      if (!o || counted.has(o.id) || benchCounted.has(o.id)) continue;
+      benchCounted.add(o.id);
       const seen = new Set();
       for (const bondId of (o.bonds || [])) {
         if (!bondId || seen.has(bondId) || !bondOf(bondId)) continue;
@@ -1122,7 +1280,13 @@
       }
     }
     /* 调和激活后，每条核心盟约人数 +1，并把在场的调和干员记进这些盟约。备战区不算，多名调和也只 +1。 */
-    const maniPeople = people.filter((o) => (o.bonds || []).includes('mani'));
+    const maniPeople = [];
+    const maniSeen = new Set();
+    for (const o of people) {
+      if (!o || maniSeen.has(o.id) || !(o.bonds || []).includes('mani')) continue;
+      maniSeen.add(o.id);
+      maniPeople.push(o);
+    }
     if (maniPeople.length) {
       for (const id of CORE_BONDS) {
         counts[id] = (counts[id] || 0) + 1;
@@ -1130,7 +1294,14 @@
         for (const o of maniPeople) if (!bucket.some((x) => x.id === o.id)) bucket.push(o);
       }
     }
-    return { people, counts, who, waiting, layerState: bondLayerState(counts) };
+    let investTimes = investTriggerTimes(counts);
+    let layerState = bondLayerState(counts, investTimes);
+    /* 投资人 100 层后改为触发 3 次：先按 2 次算出层数，若因此到 100 再重算一遍。 */
+    if (investTimes === 2 && (layerState.totals.invest || 0) >= 100) {
+      investTimes = 3;
+      layerState = bondLayerState(counts, investTimes);
+    }
+    return { people, counts, who, waiting, layerState };
   }
   function layersNow(id, layerState) {
     if (Object.prototype.hasOwnProperty.call(layerSet, id)) return Math.min(LAYER_MAX, layerSet[id]);
@@ -1869,7 +2040,9 @@
     const item = e.target.closest('[data-id]');
     if (!item) return;
     selected = item.dataset.id;
-    rangeId = placed(selected) ? selected : '';
+    const first = placed(selected);
+    if (first) setRange(first.col, first.row);
+    else clearRange();
     document.querySelectorAll('.op.selected').forEach((el) => el.classList.remove('selected'));
     item.classList.add('selected');
     paintBoard();
@@ -1904,12 +2077,20 @@
 
   $('board').addEventListener('click', (e) => {
     if (Date.now() < suppressClick) return;
-    const off = e.target.closest('[data-off]');
-    if (off) { removeId(off.dataset.off); return; }
+    const off = e.target.closest('[data-off-col]');
+    if (off) {
+      removeAt(Number(off.dataset.offCol), Number(off.dataset.offRow));
+      return;
+    }
     const info = e.target.closest('[data-detail]');
     if (info) {
       selected = info.dataset.detail;
-      rangeId = placed(selected) ? selected : '';
+      if (info.dataset.col != null && info.dataset.row != null) setRange(Number(info.dataset.col), Number(info.dataset.row));
+      else {
+        const first = placed(selected);
+        if (first) setRange(first.col, first.row);
+        else clearRange();
+      }
       paint();
       return;
     }
@@ -1919,74 +2100,90 @@
     if (!unit) return;
     // 点头像是转向和看范围。详情用头像上方的 i，或从干员库、备战区打开。
     selected = '';
-    rotate(unit.dataset.id);
+    rotateAt(Number(cell.dataset.col), Number(cell.dataset.row));
   });
   $('bench').addEventListener('click', (e) => {
     if (Date.now() < suppressClick) return;
-    const off = e.target.closest('[data-off]');
-    if (off) { removeId(off.dataset.off); return; }
+    const off = e.target.closest('[data-off-bench]');
+    if (off) { removeBench(Number(off.dataset.offBench)); return; }
     const slot = e.target.closest('[data-bench]');
     if (!slot) return;
-    const id = bench[Number(slot.dataset.bench)];
+    const index = Number(slot.dataset.bench);
+    const id = bench[index];
     if (!id) return;
     selected = id;
-    rangeId = '';
+    clearRange();
     paint();
   });
 
+  function readDrag(el) {
+    if (!el) return null;
+    const id = el.dataset.id;
+    if (!id) return null;
+    const from = el.dataset.from || 'pool';
+    if (from === 'board') {
+      const cell = el.closest('.cell') || el;
+      return { id, from, col: Number(cell.dataset.col), row: Number(cell.dataset.row) };
+    }
+    if (from === 'bench') {
+      const slot = el.closest('[data-bench]') || el;
+      return { id, from, bench: Number(slot.dataset.bench) };
+    }
+    return { id, from: 'pool' };
+  }
   document.addEventListener('dragstart', (e) => {
     if (e.target.closest('button') && !e.target.closest('button.op')) { e.preventDefault(); return; }
     const el = e.target.closest('[data-id]');
     if (!el || el.getAttribute('draggable') !== 'true') return;
-    dragId = el.dataset.id;
+    drag = readDrag(el);
     // 松手后浏览器还会补一次 click。拖动一开始就挡住它，避免刚放下又打开详情。
     suppressClick = Date.now() + 400;
-    e.dataTransfer.setData('text/plain', dragId);
+    e.dataTransfer.setData('text/plain', drag?.id || '');
     e.dataTransfer.effectAllowed = 'move';
   });
   document.addEventListener('dragend', () => {
-    dragId = '';
+    drag = null;
     suppressClick = Date.now() + 400;
     document.querySelectorAll('.over').forEach((el) => el.classList.remove('over'));
   });
   $('board').addEventListener('dragover', (e) => {
     const cell = e.target.closest('.cell');
-    if (!cell || !dragId) return;
+    if (!cell || !drag) return;
     e.preventDefault();
     document.querySelectorAll('.board .over').forEach((el) => el.classList.remove('over'));
-    if (canDrop(dragId, Number(cell.dataset.col), Number(cell.dataset.row))) cell.classList.add('over');
+    if (canDrop(drag, Number(cell.dataset.col), Number(cell.dataset.row))) cell.classList.add('over');
   });
   $('board').addEventListener('drop', (e) => {
     const cell = e.target.closest('.cell');
-    if (!cell || !dragId) return;
+    if (!cell || !drag) return;
     e.preventDefault();
-    const id = dragId;
-    dragId = '';
-    moveOrSwap(id, Number(cell.dataset.col), Number(cell.dataset.row));
+    const src = drag;
+    drag = null;
+    dropOnBoard(src, Number(cell.dataset.col), Number(cell.dataset.row));
   });
   $('bench').addEventListener('dragover', (e) => {
     const slot = e.target.closest('[data-bench]');
-    if (!slot || !dragId) return;
+    if (!slot || !drag) return;
     e.preventDefault();
     document.querySelectorAll('.bench .over').forEach((el) => el.classList.remove('over'));
     slot.classList.add('over');
   });
   $('bench').addEventListener('drop', (e) => {
     const slot = e.target.closest('[data-bench]');
-    if (!slot || !dragId) return;
+    if (!slot || !drag) return;
     e.preventDefault();
-    const id = dragId;
-    dragId = '';
-    toBench(id, Number(slot.dataset.bench));
+    const src = drag;
+    drag = null;
+    dropOnBench(src, Number(slot.dataset.bench));
   });
 
   document.addEventListener('click', (e) => {
     if (Date.now() < suppressClick) return;
     const path = e.composedPath();
-    if (path.some((n) => n && n.nodeType === 1 && (n.id === 'calc' || n.id === 'sheetLayer' || n.hasAttribute('data-id') || n.hasAttribute('data-off')))) return;
-    if (!selected && !rangeId) return;
+    if (path.some((n) => n && n.nodeType === 1 && (n.id === 'calc' || n.id === 'sheetLayer' || n.hasAttribute('data-id') || n.hasAttribute('data-off') || n.hasAttribute('data-off-col') || n.hasAttribute('data-off-bench')))) return;
+    if (!selected && !rangeAt) return;
     selected = '';
-    rangeId = '';
+    clearRange();
     paint();
   });
   $('calc').addEventListener('input', (e) => {
@@ -2116,11 +2313,16 @@
     } else if (e.key === 'Escape') {
       if (!$('sheetLayer').hidden) { closeSheet(); return; }
       selected = '';
-      rangeId = '';
+      clearRange();
       paint();
-    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected && !typing) {
-      e.preventDefault();
-      removeId(selected);
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && !typing) {
+      if (rangeAt && at(rangeAt.col, rangeAt.row)) {
+        e.preventDefault();
+        removeAt(rangeAt.col, rangeAt.row);
+      } else if (selected) {
+        e.preventDefault();
+        removeOne(selected);
+      }
     }
   });
 
