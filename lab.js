@@ -2,6 +2,7 @@
    不是海报的另一种画法。这一页自己的一图流只拍当前棋盘、备战、场上盟约和理论层数。
    层数只引用特质原文：写出的固定加层和「至多」上限按羁绊相加，按次数触发又没有上限的不编造次数。
    「获得时」在投资人激活后按 2 次计（100 层后 3 次）；有「至多」的仍受同一上限。铃兰会再触发身前干员的「获得时」。
+   魔王给每个已激活核心盟约加层。塞雷娅复制身前「休整期结束时」特质后再按那份原文算。
    理论伤害另用一份可改的层数，按盟约原文里的加减乘除算白字；不改时用特质层数。
    技能只用当前选中的那条：写出的攻击加成、伤害倍率和连击次数算进去，没写数字的间隔变化不算。模组和敌方防御不补。
    叠层上限百分比、固定加层加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」按身前每一次叠层触发计（有「至多」时次数≈有效上限÷每次加层；上限加成跟着抬），不受叠层上限影响。 */
@@ -963,6 +964,25 @@
     if (!m) return 0;
     return m[1] === '两' ? 2 : 1;
   }
+  /* 塞雷娅：身前一格若是指定时机特质，本干员按那份原文叠层。 */
+  function resolveTraitRaw(o, place) {
+    const face = faceOf(o);
+    const raw = face?.raw || '';
+    if (!raw) return { raw: '', who: o?.name || '', note: '' };
+    const copy = raw.match(/身前一格干员若为[“"‘']([^”"’']+)[”"’']特质，本干员的特质与其相同/);
+    if (!copy) return { raw, who: o.name, note: '' };
+    if (!place) return { raw: '', who: o.name, note: o.name + '：复制特质需要放在棋盘上并面向目标' };
+    const want = copy[1];
+    const [dc, dr] = facingStep(place.facing);
+    const hit = placementAt(place.col + dc, place.row + dr);
+    if (!hit) return { raw: '', who: o.name, note: o.name + '：身前没有干员，无法复制“' + want + '”特质' };
+    const other = op(hit.operatorId);
+    const otherFace = faceOf(other);
+    const otherRaw = otherFace?.raw || '';
+    const ok = otherRaw && (otherFace.timing === want || otherRaw.indexOf('<' + want + '>') >= 0);
+    if (!ok) return { raw: '', who: o.name, note: o.name + '：身前的' + (other?.name || '干员') + '不是“' + want + '”特质' };
+    return { raw: otherRaw, who: o.name + '（同' + other.name + '）', note: '' };
+  }
   function investTriggerTimes(counts) {
     if (!bondActivated('invest', counts)) return 1;
     if (Object.prototype.hasOwnProperty.call(layerSet, 'invest') && layerSet.invest >= 100) return 3;
@@ -1012,11 +1032,18 @@
     const capMods = [];
     const extras = [];
     const applyObtainish = (o, place, key, opts) => {
-      const raw = faceOf(o)?.raw || '';
-      if (!raw) return 0;
       const onlyObtain = !!opts?.onlyObtain;
       const via = opts?.via || '';
-      const who = via ? (via + '触发的' + o.name) : o.name;
+      let raw = opts?.raw || '';
+      let who = opts?.who || o.name;
+      if (!raw && !opts?.rawLocked) {
+        const resolved = resolveTraitRaw(o, place);
+        if (resolved.note) note('', resolved.note);
+        raw = resolved.raw;
+        who = resolved.who || o.name;
+      }
+      if (via) who = via + '触发的' + o.name;
+      if (!raw) return 0;
       let applied = 0;
       const named = /([^。；]{0,80}?)((?:【[^【】]{1,12}】\s*)+)层数\s*[+＋]\s*(\d+)\s*([^。；【]*)/g;
       let m;
@@ -1072,10 +1099,27 @@
           }
           continue;
         }
-        const people = clauseRecipients(o, place, prefix, key);
         const coreOnly = !!m[2] || /核心盟约/.test(prefix);
         const needActive = !/无需激活盟约/.test(around);
         const scaled = scaleObtain(amount, isObtain);
+        /* 魔王：使已激活的核心盟约层数 +N → 给场上每个已激活的核心盟约各加 N，不是看自己带了哪些盟约。 */
+        const globalCore = coreOnly && /已激活的/.test(prefix) && !/自身|身前|身后/.test(prefix);
+        if (globalCore) {
+          const bonds = [...CORE_BONDS].filter((id) => bondOf(id) && bondActivated(id, counts));
+          if (!bonds.length) {
+            if (!onlyObtain) note('', o.name + '：目前没有已激活的核心盟约');
+            continue;
+          }
+          for (const id of bonds) {
+            const label = gain(who, scaled.n, amount.capped, '已激活的核心盟约') + scaled.tag;
+            if (add(id, scaled.n, label)) {
+              grants.push({ id, n: scaled.n, tick: amount.tick || amount.n || 1, capped: !!amount.capped, sourceKey: key, ownerKey: key, where: '已激活的核心盟约', obtain: isObtain });
+              applied += 1;
+            }
+          }
+          continue;
+        }
+        const people = clauseRecipients(o, place, prefix, key);
         for (const { person, key: personKey } of people) {
           const where = personKey === key ? '自身' : (/身前/.test(prefix) ? '身前的' + person.name : (/身后/.test(prefix) ? '身后的' + person.name : person.name));
           const bonds = (person.bonds || []).filter((id) => bondOf(id) && (!coreOnly || isCore(id)) && (!needActive || bondActivated(id, counts)));
@@ -1100,7 +1144,9 @@
       return applied;
     };
     for (const { o, place, key } of sources) {
-      const raw = faceOf(o)?.raw || '';
+      const resolved = resolveTraitRaw(o, place);
+      if (resolved.note) note('', resolved.note);
+      const raw = resolved.raw || '';
       if (!raw) continue;
       const extra = raw.match(/身前一格干员提升盟约层数时，每次提升的层数额外\s*[+＋]\s*(\d+)/);
       if (extra) extras.push({ o, place, key, n: Number(extra[1]) });
@@ -1113,7 +1159,7 @@
         const where = capUp[1].indexOf('身前') === 0 ? 'front' : (capUp[1].indexOf('周围') === 0 ? 'around' : 'allies');
         capMods.push({ o, place, key, where, names, n: Number(capUp[3]), pct: capUp[4] === '%' });
       }
-      applyObtainish(o, place, key, null);
+      applyObtainish(o, place, key, { raw, who: resolved.who || o.name, rawLocked: true });
     }
     /* 铃兰：进入休整期时，再触发身前干员的「获得时」。投资人激活时，这次触发也按 2/3 次计。有「至多」的获得时仍受同一上限，不因再触发而叠满两遍。 */
     for (const { o, place, key } of sources) {
