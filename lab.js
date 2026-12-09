@@ -5,7 +5,7 @@
    魔王给每个已激活核心盟约加层。塞雷娅复制身前「休整期结束时」特质后再按那份原文算。
    理论伤害另用一份可改的层数，按盟约原文里的加减乘除算白字；不改时用特质层数。
    技能只用当前选中的那条：写出的攻击加成、伤害倍率和连击次数算进去，没写数字的间隔变化不算。模组和敌方防御不补。
-   叠层上限百分比、固定加层加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」按身前每一次叠层触发计（有「至多」时次数≈有效上限÷每次加层；上限加成跟着抬），不受叠层上限影响。 */
+   叠层上限：百分比先合并再乘原文「至多」（小数进 1），固定加层（薇薇安娜等）加在进一之后；都加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」按身前每一次叠层触发计（有「至多」时次数≈有效上限÷每次加层；上限加成跟着抬），不受叠层上限影响。 */
 (() => {
   'use strict';
 
@@ -1224,19 +1224,45 @@
       }
       return list;
     };
+    /* 卫戍：百分比加成合并后 × 原文上限，小数进 1；固定 +N 加在进一结果上。不是每个百分比各自 floor 再加。 */
     const capBoost = [];
+    const pctByGrant = [];
+    const flatByGrant = [];
     for (const ex of capMods) {
       for (const target of targetsOf(ex)) {
         for (let i = 0; i < grants.length; i++) {
           const hit = grants[i];
           if (!hit.capped || hit.ownerKey !== target.key) continue;
-          const addN = ex.pct ? Math.floor(hit.n * ex.n / 100) : ex.n;
-          if (!(addN > 0)) continue;
-          capBoost[i] = (capBoost[i] || 0) + addN;
           const spot = spotOf(ex, target.person);
-          add(hit.id, addN, gain(ex.o.name, addN, false, hit.where && hit.where !== '自身' ? spot + '（' + hit.where + '）' : spot));
+          const whereLabel = hit.where && hit.where !== '自身' ? spot + '（' + hit.where + '）' : spot;
+          if (ex.pct) {
+            const bag = pctByGrant[i] || (pctByGrant[i] = { sum: 0, who: [], whereLabel });
+            bag.sum += ex.n;
+            bag.who.push(ex.o.name + '+' + ex.n + '%');
+          } else {
+            (flatByGrant[i] || (flatByGrant[i] = [])).push({ n: ex.n, name: ex.o.name, whereLabel });
+          }
         }
       }
+    }
+    for (let i = 0; i < grants.length; i++) {
+      const hit = grants[i];
+      if (!hit.capped) continue;
+      let boost = 0;
+      const pct = pctByGrant[i];
+      if (pct && pct.sum > 0) {
+        const addN = Math.ceil(hit.n * (1 + pct.sum / 100)) - hit.n;
+        if (addN > 0) {
+          boost += addN;
+          add(hit.id, addN, gain(pct.who.join('、'), addN, false, pct.whereLabel));
+        }
+      }
+      for (const flat of (flatByGrant[i] || [])) {
+        if (!(flat.n > 0)) continue;
+        boost += flat.n;
+        add(hit.id, flat.n, gain(flat.name, flat.n, false, flat.whereLabel));
+      }
+      if (boost > 0) capBoost[i] = boost;
     }
     for (const ex of extras) {
       if (!ex.place) continue;
