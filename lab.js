@@ -5,11 +5,13 @@
    魔王给每个已激活核心盟约加层。塞雷娅复制身前「休整期结束时」特质后再按那份原文算。
    理论伤害另用一份可改的层数，按盟约原文里的加减乘除算白字；不改时用特质层数。
    技能只用当前选中的那条：写出的攻击加成、伤害倍率和连击次数算进去，没写数字的间隔变化不算。模组和敌方防御不补。
+   「下次攻击」类一击技另估期望每秒：按 spCost 次普攻充能 + 1 次强化；迅捷按层数概率在技能结束时退技力。
    叠层上限：百分比先合并再乘原文「至多」（小数进 1），固定加层（薇薇安娜等）加在进一之后；都加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」按身前每一次叠层触发计（有「至多」时次数≈有效上限÷每次加层；上限加成跟着抬），不受叠层上限影响。 */
 (() => {
   'use strict';
 
   const KEY = 'sp-lab-board-v1';
+  const FOLD_KEY = 'sp-lab-calc-fold-v1';
   const COLS = 9;
   const ROWS = 4;
   const BENCH = 10;
@@ -81,6 +83,14 @@
   let picks = {};
   let layerSet = {};
   const LAYER_MAX = 999;
+  const calcFold = { bonds: false, layers: false, hurt: false };
+  try {
+    const savedFold = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}');
+    for (const id of Object.keys(calcFold)) if (typeof savedFold[id] === 'boolean') calcFold[id] = savedFold[id];
+  } catch (_) {}
+  const saveCalcFold = () => {
+    try { localStorage.setItem(FOLD_KEY, JSON.stringify(calcFold)); } catch (_) {}
+  };
   let selected = '';
   let rangeAt = null; // { col, row }：当前点亮攻击范围的那一格
   let listScroll = 0;
@@ -1421,6 +1431,39 @@
     }
     return false;
   }
+  /* 作战能力「【盟约】每叠加 N 层…本干员攻击力 +X%」：所列盟约层数相加后按 N 整除。部署时/持续秒数/基础攻击力固定值不算。 */
+  function traitStackAtk(o, layerState) {
+    const raw = faceOf(o)?.raw || '';
+    if (!raw || !/攻击力\s*[+＋]\s*\d+(?:\.\d+)?\s*%/.test(raw)) return [];
+    const out = [];
+    const re = /((?:【[^【】]{1,12}】\s*)+)每叠加\s*(\d+)\s*层([^。；\n]{0,80}?)攻击力\s*[+＋]\s*(\d+(?:\.\d+)?)\s*%/g;
+    let m;
+    while ((m = re.exec(raw))) {
+      const clause = m[0] + (m[3] || '');
+      if (/部署时|持续\s*\d+|基础攻击力|周围/.test(clause)) continue;
+      const step = Number(m[2]);
+      const pct = Number(m[4]);
+      if (!(step > 0) || !(pct > 0)) continue;
+      const names = [];
+      const br = /【([^【】]{1,12})】/g;
+      let b;
+      while ((b = br.exec(m[1]))) if (b[1] !== '盟约' && !names.includes(b[1])) names.push(b[1]);
+      if (!names.length) continue;
+      let layers = 0;
+      const used = [];
+      for (const name of names) {
+        const id = bondByName[name];
+        if (!id) continue;
+        const n = layersNow(id, layerState);
+        layers += n;
+        used.push(name + n);
+      }
+      const stacks = Math.floor(layers / step);
+      if (!(stacks > 0)) continue;
+      out.push({ label: '特质' + names.join(''), pct: stacks * pct, detail: used.join('+') + '/' + step });
+    }
+    return out;
+  }
   const CN_HIT = { 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
   function cnCount(raw) {
     if (CN_HIT[raw]) return CN_HIT[raw];
@@ -1526,6 +1569,35 @@
     }
     return out;
   }
+  /* 迅捷：技能结束时按概率退技力。迅捷干员基础 +12；40 层起全体再 +15（同概率）。 */
+  function swiftSkillRefund(o, counts, layerState) {
+    if (!bondActivated('swift', counts)) return { p: 0, refund: 0, layers: 0, isSwift: false };
+    const layers = layersNow('swift', layerState);
+    const p = Math.min(1, (20 + 0.35 * layers) / 100);
+    const isSwift = (o.bonds || []).includes('swift');
+    let refund = 0;
+    if (isSwift) refund += 12;
+    if (layers >= 40) refund += 15;
+    if (!refund) return { p: 0, refund: 0, layers, isSwift };
+    return { p, refund, layers, isSwift };
+  }
+  /* 「下次攻击」一击技：每击回 1 技力，耗 C 点约 C 次普攻后再打强化；退技力 ≥ C 时按几何期望连打强化。 */
+  function oneShotCycleDps(plainHit, powerHit, interval, spCost, swift) {
+    const C = Number(spCost);
+    if (!(C > 0) || !(interval > 0) || !(powerHit > 0)) return null;
+    const p = Math.max(0, Math.min(1, Number(swift?.p) || 0));
+    const R = Math.max(0, Number(swift?.refund) || 0);
+    let powers = 1;
+    let normals = C;
+    if (R >= C && p > 0) {
+      if (p >= 1) return powerHit / interval;
+      powers = 1 / (1 - p);
+      normals = C;
+    } else if (R > 0 && p > 0) {
+      normals = p * Math.max(0, C - R) + (1 - p) * C;
+    }
+    return (powers * powerHit + normals * plainHit) / ((powers + normals) * interval);
+  }
   /* 攻击力加算，伤害提升相乘，攻速改间隔。附加伤害另列，不并进每秒。数字都来自盟约和技能原文。 */
   function combatReport(counts, layerState, layerIds, forSheet) {
     const notes = ['攻击力先加算，含技能里写出的攻击加成；再乘盟约的「伤害提升至」和技能倍率，连击按同一目标连乘。攻速按间隔×100/(100+攻速)。0 防御白字。没写数字的攻击间隔变化、模组和敌方减伤不算。'];
@@ -1535,6 +1607,7 @@
     let egir = false;
     let rangedPrecision = false;
     let medic = false;
+    let oneShotCycle = false;
     const cards = [];
     for (const p of placements) {
       const o = op(p.operatorId);
@@ -1563,6 +1636,9 @@
       if (bondActivated('kazimierz', counts) && enjoys(o, 'kazimierz', counts)) {
         addAtk('卡西米尔叠满', 50 + layersNow('kazimierz', layerState));
         kaz = true;
+      }
+      for (const hit of traitStackAtk(o, layerState)) {
+        addAtk(hit.label + (hit.detail ? '（' + hit.detail + '）' : ''), hit.pct);
       }
       let scale = 1;
       const scales = [];
@@ -1627,16 +1703,29 @@
       const cycle = finalAtk * scale * swing;
       const tick = finalAtk * scale * sk.perSec;
       const flatTick = (sk.flatPerSec || 0) * scale;
-      const dps = sk.oneShot ? null : (interval > 0 ? cycle / interval + tick + flatTick : (tick + flatTick || null));
-      const once = cycle + (sk.oneShot ? 0 : 0);
+      const once = cycle;
+      const nextAtkShot = !!(sk.oneShot && skill && /下次攻击|下一次攻击/.test(skill.desc || '') && !/可充能/.test(skill.desc || ''));
+      const spCost = Number(skill?.spCost);
+      const plainHit = hasAtk ? finalAtk * scale : 0;
+      const swift = nextAtkShot ? swiftSkillRefund(o, counts, layerState) : { p: 0, refund: 0, layers: 0, isSwift: false };
+      const shotDps = nextAtkShot && hasAtk && interval > 0 && spCost > 0
+        ? oneShotCycleDps(plainHit, once, interval, spCost, swift)
+        : null;
+      if (shotDps != null) oneShotCycle = true;
+      const dps = sk.oneShot ? shotDps : (interval > 0 ? cycle / interval + tick + flatTick : (tick + flatTick || null));
       const extras = [];
       if (hasAtk && cold != null) {
         const coldScale = scale / 1.25 * cold;
         const coldCycle = finalAtk * coldScale * swing;
         const coldTick = finalAtk * coldScale * sk.perSec;
-        const coldText = sk.oneShot
-          ? '一击 ' + fmtInt(coldCycle)
-          : (interval > 0 ? '每秒 ' + fmtInt(coldCycle / interval + coldTick) : '每次 ' + fmtInt(coldCycle));
+        const coldShot = nextAtkShot && interval > 0 && spCost > 0
+          ? oneShotCycleDps(finalAtk * coldScale, coldCycle, interval, spCost, swift)
+          : null;
+        const coldText = coldShot != null
+          ? '每秒 ' + fmtInt(coldShot) + '（一击 ' + fmtInt(coldCycle) + '）'
+          : (sk.oneShot
+            ? '一击 ' + fmtInt(coldCycle)
+            : (interval > 0 ? '每秒 ' + fmtInt(coldCycle / interval + coldTick) : '每次 ' + fmtInt(coldCycle)));
         extras.push('对寒冷、冻结 ' + coldText + '（' + fmtMul(cold) + '）');
       }
       if (hasAtk && bondActivated('arcane', counts) && (o.bonds || []).includes('arcane')) {
@@ -1693,13 +1782,22 @@
       if (hasAtk && dur > 0 && dps != null) extras.push('持续 ' + trimNum(dur) + ' 秒约 ' + fmtInt(dps * dur) + '，按不停手算');
       if (sk.targets > 1) extras.push('同时攻击 ' + sk.targets + ' 个目标，上面的数按一个目标算');
       if (sk.flatPerSec) extras.push('每秒另附 ' + fmtInt(sk.flatPerSec) + ' 点');
+      if (hasAtk && shotDps != null) {
+        lines.push('一击 ' + fmtInt(once) + '；按 spCost ' + spCost + ' 次普攻充能估算');
+        if (bondActivated('swift', counts) && swift.refund > 0) {
+          extras.push('迅捷 ' + swift.layers + ' 层，约 ' + fmtPct(swift.p * 100) + ' 在技能结束时退 ' + swift.refund + ' 技力' +
+            (swift.isSwift ? '' : '（非迅捷干员，仅 40 层全体额外）'));
+        } else if (bondActivated('swift', counts)) {
+          extras.push('迅捷已激活但未满 40 层，非迅捷干员不退技力');
+        }
+      }
       let figureLabel = '暂无数据';
       let figureValue = '';
       if (hasAtk && sk.stopped && !swing && !sk.perSec) figureLabel = '技能期间不攻击';
-      else if (hasAtk && sk.oneShot) { figureLabel = '一击'; figureValue = fmtInt(once); }
       else if (hasAtk && dps != null) { figureLabel = '每秒'; figureValue = fmtInt(dps); }
+      else if (hasAtk && sk.oneShot) { figureLabel = '一击'; figureValue = fmtInt(once); }
       else if (hasAtk) { figureLabel = '每次'; figureValue = fmtInt(cycle); }
-      if (hasAtk && sk.oneShot) lines.push('一击是当前技能打出的一下，不是每秒');
+      if (hasAtk && sk.oneShot && shotDps == null) lines.push('一击是当前技能打出的一下；无可用 spCost/间隔时不估每秒');
       const figure = figureValue
         ? '<em>' + esc(figureLabel) + '</em><b>' + esc(figureValue) + '</b>'
         : esc(figureLabel);
@@ -1714,6 +1812,7 @@
     if (egir) notes.push('阿戈尔吞到的攻击要看身前是谁，没算。');
     if (rangedPrecision) notes.push('精准扩到远程时，高台职业和陷阱师按远程位算。');
     if (medic) notes.push('医疗这列仍按攻击白字算，实战里多半是治疗。');
+    if (oneShotCycle) notes.push('「下次攻击」一击技的每秒按攻击回技力估算：耗 C 点约 C 次普攻再打一击；迅捷按原文概率退技力。立即释放、可充能类仍只报一击。');
     const chips = layerIds.map((id) => {
       const b = bondOf(id);
       if (!b) return '';
@@ -1803,16 +1902,23 @@
       ? '<span class="sheet-mode">' + (useElite ? '精锐' : '普通') + '</span>'
       : '<span class="seg"><button type="button" data-elite="0"' + (useElite ? '' : ' class="on"') + '>普通</button>' +
         '<button type="button" data-elite="1"' + (useElite ? ' class="on"' : '') + '>精锐</button></span>';
-    const bondBlock = (!forSheet || bondIds.length) ? '<h2>场上盟约</h2>' + bondHtml : '';
-    const layerBlock = (!forSheet || layerIds.length) ? '<h2>理论层数 ' + elite + '</h2>' + layerHtml : '';
+    const calcSection = (id, title, extraHead, body) => {
+      const folded = !forSheet && !!calcFold[id];
+      return '<section class="calc-sec calc-' + id + (folded ? ' is-fold' : '') + '">' +
+        '<h2><button type="button" class="calc-fold" data-calc-fold="' + id + '" aria-expanded="' + (folded ? 'false' : 'true') + '"' +
+        (forSheet ? ' tabindex="-1"' : '') + '><span class="chev" aria-hidden="true"></span><span>' + title + '</span></button>' +
+        (extraHead || '') + '</h2><div class="calc-sec-body">' + body + '</div></section>';
+    };
+    const bondBlock = (!forSheet || bondIds.length) ? calcSection('bonds', '场上盟约', '', bondHtml) : '';
+    const layerBlock = (!forSheet || layerIds.length) ? calcSection('layers', '理论层数', elite, layerHtml) : '';
     const detailBar = forSheet && (bondIds.length || layerIds.length)
       ? '<div class="sheet-detail"><span>盟约详略</span><span class="seg"><button type="button" data-sheet-detail="brief"' + (sheetDetail === 'brief' ? ' class="on"' : '') + '>简要</button><button type="button" data-sheet-detail="full"' + (sheetDetail === 'full' ? ' class="on"' : '') + '>详细</button></span></div>'
       : '';
     const combat = people.length ? combatReport(counts, layerState, layerIds, forSheet) : null;
     const hurtBlock = combat
-      ? '<h2>理论伤害</h2><p class="quiet">' + esc(combat.note) + '</p>' + combat.inputs + '<div' + (forSheet ? '' : ' id="hurt"') + '>' + combat.html + '</div>'
+      ? calcSection('hurt', '理论伤害', '', '<p class="quiet">' + esc(combat.note) + '</p>' + combat.inputs + '<div' + (forSheet ? '' : ' id="hurt"') + '>' + combat.html + '</div>')
       : '';
-    return hurtBlock + detailBar + bondBlock + layerBlock;
+    return detailBar + bondBlock + layerBlock + hurtBlock;
   }
   function paintCalc() {
     const box = $('calc');
@@ -2281,6 +2387,20 @@
     box.innerHTML = combatReport(ctx.counts, ctx.layerState, ids, false).html;
   });
   $('calc').addEventListener('click', (e) => {
+    const foldBtn = e.target.closest('[data-calc-fold]');
+    if (foldBtn && !foldBtn.closest('.sheet')) {
+      const id = foldBtn.dataset.calcFold;
+      if (Object.prototype.hasOwnProperty.call(calcFold, id)) {
+        calcFold[id] = !calcFold[id];
+        saveCalcFold();
+        const sec = foldBtn.closest('.calc-sec');
+        if (sec) {
+          sec.classList.toggle('is-fold', !!calcFold[id]);
+          foldBtn.setAttribute('aria-expanded', calcFold[id] ? 'false' : 'true');
+        }
+      }
+      return;
+    }
     const elite = e.target.closest('[data-elite]');
     if (elite) {
       useElite = elite.dataset.elite === '1';
