@@ -507,8 +507,102 @@ img { display: block; }
 }
 .bench-slot.on { border-style: solid; border-color: var(--tier, var(--accent)); }
 .bench-slot.picked { box-shadow: inset 0 0 0 2px #2f6fed; }
+.bench-slot.strategy-on { box-shadow: inset 0 0 0 2px #c45c26; }
+.bench-slot.strategy-pending { box-shadow: inset 0 0 0 2px #b08900; }
 .bench-slot img { width: 100%; height: 100%; object-fit: cover; object-position: top center; }
 .bench-slot.over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.strategy-mark {
+  position: absolute; right: 2px; bottom: 2px; z-index: 2;
+  padding: 0 3px; border-radius: 3px; background: #c45c26; color: #fff;
+  font: 700 10px/1.4 var(--sans); pointer-events: none;
+}
+.strategy-mark.pending { background: #b08900; }
+.unit.strategy-on { box-shadow: inset 0 0 0 2px #c45c26; }
+.cell.strategy-on { outline: 2px solid rgba(196, 92, 38, .45); outline-offset: -2px; }
+.strat-active {
+  margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft);
+}
+.strat-active.can-drag { cursor: grab; }
+.strat-active.can-drag:active { cursor: grabbing; }
+.strat-drag-arrow {
+  position: fixed; inset: 0; z-index: 80;
+  pointer-events: none;
+}
+.strat-drag-arrow svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.strat-drag-arrow .strat-drag-line {
+  filter: drop-shadow(0 1px 1px rgba(154, 63, 20, .25));
+  animation: strat-dash 0.6s linear infinite;
+}
+.strat-drag-arrow.has-target .strat-drag-line {
+  stroke-width: 3;
+  stroke-dasharray: none;
+  animation: none;
+}
+@keyframes strat-dash {
+  to { stroke-dashoffset: -24; }
+}
+.strat-drag-ghost {
+  position: fixed; left: -9999px; top: 0; z-index: 90;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 10px 6px 8px;
+  border: 1px solid #c45c26; border-radius: 999px;
+  background: rgba(255, 248, 242, .96);
+  color: #9a3f14;
+  box-shadow: 0 6px 18px rgba(154, 63, 20, .18);
+  font: 650 13px/1.2 var(--sans);
+  pointer-events: none;
+}
+.strat-drag-ghost-arrow {
+  display: inline-grid; place-items: center;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: #c45c26; color: #fff; font-size: 13px;
+}
+body.is-strategy-drag .cell.has {
+  outline: 1.5px dashed rgba(196, 92, 38, .4);
+  outline-offset: -2px;
+}
+body.is-strategy-drag .bench-slot.on {
+  outline: 1.5px dashed rgba(196, 92, 38, .4);
+  outline-offset: -2px;
+}
+body.is-strategy-drag .cell.has.over,
+body.is-strategy-drag .cell.has.strat-drop,
+body.is-strategy-drag .bench-slot.on.over,
+body.is-strategy-drag .bench-slot.on.strat-drop {
+  outline: 2px solid #c45c26;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 3px rgba(196, 92, 38, .18);
+  background: rgba(255, 236, 220, .55);
+}
+.strat-active-head { display: flex; align-items: baseline; gap: 8px; }
+.strat-active-head b { font-size: 14px; }
+.strat-active-head em { color: var(--muted); font: 12px/1.3 var(--sans); font-style: normal; }
+.strat-active-head button {
+  margin-left: auto; width: 22px; height: 22px;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; color: var(--muted);
+}
+.strat-active-head button:hover { color: var(--danger); }
+.strat-effect { margin: 6px 0 0; font: 12px/1.4 var(--sans); color: var(--ink); }
+.strat-round { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font: 12px/1.3 var(--sans); color: var(--muted); }
+.strat-round input {
+  width: 52px; padding: 4px 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff;
+}
+.strat-target { margin: 6px 0 0; font: 12px/1.4 var(--sans); color: #c45c26; }
+.strat-target.pending, .strat-target.wait { color: #b08900; }
+.strat-target button {
+  margin-left: 4px; width: 18px; height: 18px; vertical-align: middle;
+  border: 1px solid var(--line-strong); border-radius: 4px; background: #fff; color: var(--muted);
+}
+.strat-rank { margin: 8px 0; }
+.strat-rank ul { margin: 4px 0 0; padding: 0; list-style: none; }
+.strat-rank li {
+  display: flex; justify-content: space-between; gap: 8px;
+  padding: 3px 0; border-bottom: 1px solid var(--line); font: 12px/1.4 var(--sans);
+}
+.strat-rank li.on { color: #c45c26; font-weight: 650; }
+.strat-rank b { font-variant-numeric: tabular-nums; }
+.lab-strat-catalog .strat-options { max-height: 220px; }
+.calc-strategy { --sec: #c45c26; --sec-ink: #9a3f14; --sec-line: #efd2c2; }
 
 .calc-sec {
   --sec: var(--accent);

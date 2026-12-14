@@ -6,7 +6,9 @@
    理论伤害另用一份可改的层数，按盟约原文里的加减乘除算白字；不改时用特质层数。
    技能只用当前选中的那条：写出的攻击加成、伤害倍率和连击次数算进去，没写数字的间隔变化不算。模组和敌方防御不补。
    「下次攻击」类一击技另估期望每秒：按 spCost 次普攻充能 + 1 次强化；迅捷按层数概率在技能结束时退技力。
-   叠层上限：百分比先合并再乘原文「至多」（小数进 1），固定加层（薇薇安娜等）加在进一之后；都加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」按身前每一次叠层触发计（有「至多」时次数≈有效上限÷每次加层；上限加成跟着抬），不受叠层上限影响。 */
+   叠层上限：百分比先合并再乘原文「至多」（小数进 1），固定加层（薇薇安娜等）加在进一之后；都加在身前（或原文写的范围）那名干员自己的「至多」上。阿米娅这类「每次提升额外 +N」按身前每一次叠层触发计（有「至多」时次数≈有效上限÷每次加层；上限加成跟着抬），不受叠层上限影响。
+   盟约策略（摆阵计算）：白名单 st01/st05/st11/st17/st27/st28/st43；需目标 st11/st27/st28/st43；需回合 st43。目标绑实例 uid，备战只标记不生效。
+   坚雷：目标身上每条带「至多」的 grant +回合（自身及身后等对象各有一份上限副本时各加；与社区「触发次数×对象」口径一致），仍抬阿米娅额外次数。 */
 (() => {
   'use strict';
 
@@ -15,6 +17,9 @@
   const COLS = 9;
   const ROWS = 4;
   const BENCH = 10;
+  const STRATEGY_CALC = new Set(['st01', 'st05', 'st11', 'st17', 'st27', 'st28', 'st43']);
+  const STRATEGY_NEEDS_TARGET = new Set(['st11', 'st27', 'st28', 'st43']);
+  const STRATEGY_NEEDS_ROUND = new Set(['st43']);
   const BLUE_COL = 0;
   const RED_COL = 8;
   const TIER_ORDER = ['I', 'II', 'III', 'IV', 'V', 'VI'];
@@ -78,12 +83,17 @@
   let mapId = maps[0]?.id || '01';
   let field = 0;
   let placements = [];
-  let bench = Array.from({ length: BENCH }, () => '');
+  let bench = Array.from({ length: BENCH }, () => null);
   let useElite = false;
   let picks = {};
   let layerSet = {};
+  let labStrategyId = '';
+  let labStrategyTarget = '';
+  let labRound = 8;
+  let labStrategyQuery = '';
+  let uidSeq = 0;
   const LAYER_MAX = 999;
-  const calcFold = { bonds: false, layers: false, hurt: false };
+  const calcFold = { strategy: false, bonds: false, layers: false, hurt: false };
   try {
     const savedFold = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}');
     for (const id of Object.keys(calcFold)) if (typeof savedFold[id] === 'boolean') calcFold[id] = savedFold[id];
@@ -115,8 +125,11 @@
   let boardCells = new Set();
   let leavingDetail = false;
   let leaveTimer = 0;
-  let drag = null; // { id, from: 'pool'|'board'|'bench', col?, row?, bench? }
+  let drag = null; // { id, from: 'pool'|'board'|'bench'|'strategy', col?, row?, bench? }
   let suppressClick = 0;
+  let stratDragOrigin = null; // { x, y } viewport coords
+  let stratDragArrow = null;
+  let stratDragGhost = null;
   const filter = { q: '', tier: new Set(), kind: new Set(), trigger: new Set(), bond: new Set() };
   let filtersOpen = true;
   const history = [];
@@ -149,7 +162,72 @@
     return placements.find((p) => p.col === col && p.row === row) || null;
   }
   function placed(id) { return placements.find((p) => p.operatorId === id) || null; }
-  function onBench(id) { return bench.includes(id); }
+  function newUid() {
+    uidSeq += 1;
+    return 'u' + Date.now().toString(36) + uidSeq.toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+  function benchOpId(entry) {
+    if (!entry) return '';
+    return typeof entry === 'string' ? entry : String(entry.operatorId || '');
+  }
+  function benchEntry(operatorId, uid) {
+    return { uid: uid || newUid(), operatorId };
+  }
+  function onBench(id) {
+    return bench.some((e) => benchOpId(e) === id);
+  }
+  function findByUid(uid) {
+    if (!uid) return null;
+    for (const p of placements) if (p.uid === uid) return { kind: 'board', place: p };
+    for (let i = 0; i < bench.length; i++) {
+      const e = bench[i];
+      if (e && e.uid === uid) return { kind: 'bench', index: i, entry: e };
+    }
+    return null;
+  }
+  function strategyTargetInfo() {
+    const hit = findByUid(labStrategyTarget);
+    if (!hit) return null;
+    if (hit.kind === 'board') {
+      const o = op(hit.place.operatorId);
+      if (!o) return null;
+      return { o, place: hit.place, key: instanceKey(o, hit.place), onBoard: true, uid: hit.place.uid };
+    }
+    const o = op(benchOpId(hit.entry));
+    if (!o) return null;
+    return { o, place: null, benchIndex: hit.index, key: instanceKey(o, null, hit.index), onBoard: false, uid: hit.entry.uid };
+  }
+  function clearStrategyTarget() { labStrategyTarget = ''; }
+  function clearStrategy() {
+    labStrategyId = '';
+    clearStrategyTarget();
+  }
+  function clampRound(n) {
+    const v = Math.floor(Number(n));
+    if (!Number.isFinite(v)) return 8;
+    return Math.max(1, Math.min(15, v));
+  }
+  function sanitizeLabStrategy() {
+    if (labStrategyId && !(data.strategyLibrary || {})[labStrategyId]) labStrategyId = '';
+    labRound = clampRound(labRound);
+    if (!STRATEGY_NEEDS_TARGET.has(labStrategyId)) clearStrategyTarget();
+    else if (labStrategyTarget && !findByUid(labStrategyTarget)) clearStrategyTarget();
+  }
+  function liveStrategyEffect(override) {
+    if (override === null) return null;
+    if (override) return override;
+    if (!STRATEGY_CALC.has(labStrategyId)) return null;
+    const info = STRATEGY_NEEDS_TARGET.has(labStrategyId) ? strategyTargetInfo() : null;
+    if (STRATEGY_NEEDS_TARGET.has(labStrategyId) && (!info || !info.onBoard)) {
+      return { id: labStrategyId, targetKey: '', round: labRound, onBoard: false };
+    }
+    return {
+      id: labStrategyId,
+      targetKey: info ? info.key : '',
+      round: labRound,
+      onBoard: !STRATEGY_NEEDS_TARGET.has(labStrategyId) || !!(info && info.onBoard)
+    };
+  }
   function cellKey(col, row) { return Number(col) + ',' + Number(row); }
   function sameCell(a, col, row) { return a && Number(a.col) === Number(col) && Number(a.row) === Number(row); }
   function instanceKey(o, place, benchIndex) {
@@ -161,15 +239,34 @@
   function setRange(col, row) { rangeAt = { col: Number(col), row: Number(row) }; }
 
   function snapshot() {
-    return JSON.stringify({ placements, bench, mapId, field, picks });
+    return JSON.stringify({ placements, bench, mapId, field, picks, labStrategyId, labStrategyTarget, labRound });
   }
   function restore(raw) {
     const data = JSON.parse(raw);
-    placements = data.placements || [];
-    bench = data.bench || Array.from({ length: BENCH }, () => '');
+    placements = (data.placements || []).map((p) => ({
+      uid: p.uid || newUid(),
+      operatorId: p.operatorId,
+      col: p.col,
+      row: p.row,
+      facing: FACE_NEXT[p.facing] ? p.facing : 'right'
+    }));
+    bench = Array.from({ length: BENCH }, () => null);
+    (data.bench || []).forEach((entry, i) => {
+      if (i >= BENCH) return;
+      if (!entry) return;
+      if (typeof entry === 'string') {
+        if (op(entry)) bench[i] = benchEntry(entry);
+        return;
+      }
+      if (op(entry.operatorId)) bench[i] = benchEntry(entry.operatorId, entry.uid);
+    });
     picks = sanitizePicks(data.picks);
     if (maps.some((m) => m.id === data.mapId)) mapId = data.mapId;
     if (data.field === 0 || data.field === 1) field = data.field;
+    labStrategyId = data.labStrategyId || '';
+    labStrategyTarget = data.labStrategyTarget || '';
+    labRound = clampRound(data.labRound);
+    sanitizeLabStrategy();
   }
   function commit(opt) {
     const snap = snapshot();
@@ -198,7 +295,11 @@
 
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ mapId, field, fieldRev: 2, placements, bench, useElite, picks, layerSet }));
+      sanitizeLabStrategy();
+      localStorage.setItem(KEY, JSON.stringify({
+        mapId, field, fieldRev: 2, placements, bench, useElite, picks, layerSet,
+        labStrategyId, labStrategyTarget, labRound
+      }));
     } catch (e) { /* 隐私模式 */ }
   }
   function load() {
@@ -218,6 +319,7 @@
       }
     }
     const cells = new Set();
+    const seenUid = new Set();
     placements = [];
     for (const p of (raw.placements || [])) {
       if (!p || !op(p.operatorId)) continue;
@@ -229,15 +331,26 @@
       if (cells.has(key)) continue;
       cells.add(key);
       const facing = FACE_NEXT[p.facing] ? p.facing : 'right';
-      placements.push({ operatorId: p.operatorId, col, row, facing });
+      let uid = typeof p.uid === 'string' && p.uid ? p.uid : newUid();
+      if (seenUid.has(uid)) uid = newUid();
+      seenUid.add(uid);
+      placements.push({ uid, operatorId: p.operatorId, col, row, facing });
     }
-    bench = Array.from({ length: BENCH }, () => '');
+    bench = Array.from({ length: BENCH }, () => null);
     let i = 0;
-    for (const id of (raw.bench || [])) {
+    for (const entry of (raw.bench || [])) {
       if (i >= BENCH) break;
+      const id = benchOpId(entry);
       if (!op(id)) continue;
-      bench[i++] = id;
+      let uid = (entry && typeof entry === 'object' && entry.uid) ? String(entry.uid) : newUid();
+      if (seenUid.has(uid)) uid = newUid();
+      seenUid.add(uid);
+      bench[i++] = benchEntry(id, uid);
     }
+    labStrategyId = typeof raw.labStrategyId === 'string' ? raw.labStrategyId : '';
+    labStrategyTarget = typeof raw.labStrategyTarget === 'string' ? raw.labStrategyTarget : '';
+    labRound = clampRound(raw.labRound);
+    sanitizeLabStrategy();
   }
 
   function rotateRange(x, y, facing) {
@@ -266,8 +379,14 @@
     return out;
   }
 
-  /* from: pool 新放一份；board 挪这一格；bench 从指定备战格上场。同名可以并存。 */
+  /* from: pool 新放一份；board 挪这一格；bench 从指定备战格上场。同名可以并存。uid 跟着实例走。 */
   function dropOnBoard(src, col, row) {
+    if (src?.from === 'strategy') {
+      const cell = at(col, row);
+      if (!cell || !STRATEGY_NEEDS_TARGET.has(labStrategyId)) return;
+      assignStrategyTarget(cell.uid);
+      return;
+    }
     const id = src?.id;
     const o = op(id);
     if (!o) return;
@@ -297,24 +416,25 @@
 
     if (src.from === 'bench') {
       const slot = Number(src.bench);
-      if (!(slot >= 0) || bench[slot] !== id) return;
+      const entry = bench[slot];
+      if (!(slot >= 0) || benchOpId(entry) !== id) return;
       if (occ) {
-        bench[slot] = occ.operatorId;
+        bench[slot] = benchEntry(occ.operatorId, occ.uid);
         placements = placements.filter((p) => p !== occ);
-        placements.push({ operatorId: id, col, row, facing: 'right' });
+        placements.push({ uid: entry.uid || newUid(), operatorId: id, col, row, facing: 'right' });
         setRange(col, row);
         commit();
         return;
       }
-      bench[slot] = '';
-      placements.push({ operatorId: id, col, row, facing: 'right' });
+      bench[slot] = null;
+      placements.push({ uid: entry.uid || newUid(), operatorId: id, col, row, facing: 'right' });
       setRange(col, row);
       commit();
       return;
     }
 
     if (occ) { toast('这个格子有人'); return; }
-    placements.push({ operatorId: id, col, row, facing: 'right' });
+    placements.push({ uid: newUid(), operatorId: id, col, row, facing: 'right' });
     setRange(col, row);
     // 放下只改位置。详情只在点干员库、点备战、点棋盘上的 i 时打开。
     commit();
@@ -322,9 +442,9 @@
   function toBenchFirst(id) {
     const o = op(id);
     if (!o) return;
-    const slot = bench.indexOf('');
+    const slot = bench.findIndex((e) => !e);
     if (slot < 0) { toast('备战区满了'); return; }
-    bench[slot] = id;
+    bench[slot] = benchEntry(id);
     selected = id;
     clearRange();
     commit();
@@ -341,35 +461,45 @@
     const p = at(col, row);
     if (!p) return;
     const id = p.operatorId;
+    if (p.uid && p.uid === labStrategyTarget) clearStrategyTarget();
     placements = placements.filter((x) => x !== p);
     if (sameCell(rangeAt, col, row)) clearRange();
     if (selected === id && !placed(id) && !onBench(id)) selected = '';
     commit();
   }
   function removeBench(index) {
-    const id = bench[index];
+    const entry = bench[index];
+    const id = benchOpId(entry);
     if (!id) return;
-    bench[index] = '';
+    if (entry && entry.uid === labStrategyTarget) clearStrategyTarget();
+    bench[index] = null;
     if (selected === id && !placed(id) && !onBench(id)) selected = '';
     commit();
   }
   function removeOne(id) {
     const p = placed(id);
     if (p) { removeAt(p.col, p.row); return; }
-    const i = bench.indexOf(id);
+    const i = bench.findIndex((e) => benchOpId(e) === id);
     if (i >= 0) removeBench(i);
   }
   function dropOnBench(src, index) {
+    if (src?.from === 'strategy') {
+      const entry = bench[index];
+      if (!entry || !STRATEGY_NEEDS_TARGET.has(labStrategyId)) return;
+      assignStrategyTarget(entry.uid);
+      return;
+    }
     const id = src?.id;
     if (!op(id) || !(index >= 0) || index >= BENCH) return;
     const slot = bench[index];
 
     if (src.from === 'bench') {
       const from = Number(src.bench);
-      if (!(from >= 0) || bench[from] !== id) return;
+      const fromEntry = bench[from];
+      if (!(from >= 0) || benchOpId(fromEntry) !== id) return;
       if (from === index) return;
       bench[from] = slot;
-      bench[index] = id;
+      bench[index] = fromEntry;
       commit();
       return;
     }
@@ -378,29 +508,33 @@
       const prev = at(src.col, src.row);
       if (!prev || prev.operatorId !== id) return;
       if (slot) {
-        const why = denyDeploy(op(slot), prev.col, prev.row);
+        const why = denyDeploy(op(benchOpId(slot)), prev.col, prev.row);
         if (why) { toast(why); return; }
-        prev.operatorId = slot;
+        const boardUid = prev.uid;
+        const boardId = prev.operatorId;
+        prev.operatorId = benchOpId(slot);
+        prev.uid = slot.uid || newUid();
         prev.facing = 'right';
-        bench[index] = id;
+        bench[index] = benchEntry(boardId, boardUid);
         if (sameCell(rangeAt, src.col, src.row)) setRange(src.col, src.row);
         commit();
         return;
       }
+      bench[index] = benchEntry(prev.operatorId, prev.uid);
       placements = placements.filter((p) => p !== prev);
-      bench[index] = id;
       if (sameCell(rangeAt, src.col, src.row)) clearRange();
       commit();
       return;
     }
 
     if (slot) { toast('这个备战位有人'); return; }
-    bench[index] = id;
+    bench[index] = benchEntry(id);
     clearRange();
     commit();
   }
   function clearBoard() {
     if (!placements.length) { toast('棋盘已经是空的'); return; }
+    if (labStrategyTarget && placements.some((p) => p.uid === labStrategyTarget)) clearStrategyTarget();
     placements = [];
     clearRange();
     commit();
@@ -555,7 +689,7 @@
     const chosen = selectedFilters();
     const button = (o) => {
       const nBoard = placements.filter((p) => p.operatorId === o.id).length;
-      const nBench = bench.filter((x) => x === o.id).length;
+      const nBench = bench.filter((x) => benchOpId(x) === o.id).length;
       const where = [
         nBoard ? ('场上' + (nBoard > 1 ? '×' + nBoard : '')) : '',
         nBench ? ('备战' + (nBench > 1 ? '×' + nBench : '')) : ''
@@ -685,6 +819,7 @@
     return '这里不能放';
   }
   function canDrop(src, col, row) {
+    if (src?.from === 'strategy') return !!at(col, row);
     const id = src?.id;
     const o = op(id);
     if (!o || denyDeploy(o, col, row)) return false;
@@ -697,19 +832,98 @@
     if (src.from === 'bench') return true;
     return false;
   }
+  function assignStrategyTarget(uid) {
+    if (!STRATEGY_NEEDS_TARGET.has(labStrategyId) || !uid || !findByUid(uid)) return false;
+    if (labStrategyTarget === uid) return true;
+    labStrategyTarget = uid;
+    commit();
+    return true;
+  }
+  function ensureStratDragArrow() {
+    if (stratDragArrow) return stratDragArrow;
+    const el = document.createElement('div');
+    el.id = 'stratDragArrow';
+    el.className = 'strat-drag-arrow';
+    el.hidden = true;
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><marker id="stratArrowHead" viewBox="0 0 10 7" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">' +
+      '<polygon points="0 0, 10 3.5, 0 7" fill="#c45c26"></polygon></marker></defs>' +
+      '<path class="strat-drag-line" fill="none" stroke="#c45c26" stroke-width="2.5" stroke-linecap="round" ' +
+      'stroke-dasharray="7 5" marker-end="url(#stratArrowHead)"></path>' +
+      '<circle class="strat-drag-dot" r="4.5" fill="#c45c26"></circle></svg>';
+    document.body.appendChild(el);
+    stratDragArrow = el;
+    return el;
+  }
+  function clearStratDragFx() {
+    stratDragOrigin = null;
+    document.body.classList.remove('is-strategy-drag');
+    document.querySelectorAll('.strat-drop').forEach((el) => el.classList.remove('strat-drop'));
+    if (stratDragArrow) stratDragArrow.hidden = true;
+    if (stratDragGhost) {
+      stratDragGhost.remove();
+      stratDragGhost = null;
+    }
+  }
+  function updateStratDragArrow(clientX, clientY, targetEl) {
+    if (!stratDragOrigin || drag?.from !== 'strategy') return;
+    const layer = ensureStratDragArrow();
+    const svg = layer.querySelector('svg');
+    const path = layer.querySelector('.strat-drag-line');
+    const dot = layer.querySelector('.strat-drag-dot');
+    if (!svg || !path || !dot) return;
+    let x2 = clientX;
+    let y2 = clientY;
+    if (targetEl) {
+      const r = targetEl.getBoundingClientRect();
+      x2 = r.left + r.width / 2;
+      y2 = r.top + r.height / 2;
+    }
+    const x1 = stratDragOrigin.x;
+    const y1 = stratDragOrigin.y;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const mx = (x1 + x2) / 2 - dy * 0.12;
+    const my = (y1 + y2) / 2 + dx * 0.08;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    svg.setAttribute('width', String(w));
+    svg.setAttribute('height', String(h));
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    path.setAttribute('d', 'M ' + x1 + ' ' + y1 + ' Q ' + mx + ' ' + my + ' ' + x2 + ' ' + y2);
+    dot.setAttribute('cx', String(x1));
+    dot.setAttribute('cy', String(y1));
+    layer.classList.toggle('has-target', !!targetEl);
+    layer.hidden = false;
+  }
+  function beginStratDrag(fromEl, e) {
+    const rect = fromEl.getBoundingClientRect();
+    stratDragOrigin = { x: rect.left + Math.min(28, rect.width * 0.2), y: rect.top + rect.height / 2 };
+    document.body.classList.add('is-strategy-drag');
+    const s = strategyOf(labStrategyId);
+    const ghost = document.createElement('div');
+    ghost.className = 'strat-drag-ghost';
+    ghost.innerHTML = '<span class="strat-drag-ghost-arrow" aria-hidden="true">➔</span><b>' + esc(s?.name || '策略') + '</b>';
+    document.body.appendChild(ghost);
+    stratDragGhost = ghost;
+    try { e.dataTransfer.setDragImage(ghost, 16, 16); } catch (_) { /* 旧内核 */ }
+    updateStratDragArrow(e.clientX || stratDragOrigin.x + 40, e.clientY || stratDragOrigin.y, null);
+  }
   function pullIllegal() {
     const dropped = [];
     const keep = [];
     for (const p of placements) {
-      if (denyDeploy(op(p.operatorId), p.col, p.row)) dropped.push(p.operatorId);
+      if (denyDeploy(op(p.operatorId), p.col, p.row)) dropped.push(p);
       else keep.push(p);
     }
     if (!dropped.length) return false;
     placements = keep;
-    for (const id of dropped) {
-      const slot = bench.indexOf('');
-      if (slot >= 0) bench[slot] = id;
+    for (const p of dropped) {
+      const slot = bench.findIndex((e) => !e);
+      if (slot >= 0) bench[slot] = benchEntry(p.operatorId, p.uid);
     }
+    if (labStrategyTarget && dropped.some((p) => p.uid === labStrategyTarget) && !findByUid(labStrategyTarget)) clearStrategyTarget();
     if (rangeAt && !at(rangeAt.col, rangeAt.row)) clearRange();
     return true;
   }
@@ -836,28 +1050,35 @@
           const tools = forSheet ? '' : '<div class="tools">' +
             '<button class="info" type="button" data-detail="' + esc(o.id) + '" data-col="' + col + '" data-row="' + row + '" aria-label="详情" title="详情">i</button>' +
             '<button class="x" type="button" data-off-col="' + col + '" data-off-row="' + row + '" aria-label="移出" title="移出">×</button></div>';
+          const stratOn = !forSheet && p.uid && p.uid === labStrategyTarget;
+          if (stratOn) cls.push('strategy-on');
           inner = tools +
-            '<div class="unit' + (!forSheet && selected === o.id ? ' picked' : '') + (!forSheet && arrived.has(here) ? ' arrive' : '') + '"' +
-            (forSheet ? '' : ' draggable="true" data-id="' + esc(o.id) + '" data-from="board" data-col="' + col + '" data-row="' + row + '"') + ' style="--tier:' + tierColor(o) + '">' +
+            '<div class="unit' + (!forSheet && selected === o.id ? ' picked' : '') + (!forSheet && arrived.has(here) ? ' arrive' : '') + (stratOn ? ' strategy-on' : '') + '"' +
+            (forSheet ? '' : ' draggable="true" data-id="' + esc(o.id) + '" data-uid="' + esc(p.uid || '') + '" data-from="board" data-col="' + col + '" data-row="' + row + '"') + ' style="--tier:' + tierColor(o) + '">' +
             img(avatar(o), o.name) +
+            (stratOn ? '<i class="strategy-mark" title="策略目标">策</i>' : '') +
             '</div>' +
             '<div class="under"><span class="dir" data-dir="' + esc(p.facing) + '" title="' + esc(faceLabel) + '"></span>' + kitHtml(o) + '</div>';
         }
         if (o) cls.push('has');
         const label = o ? o.name : (kind ? MARK_LABEL[kind] : (MARK_LABEL[tile] || '不能放'));
-        html += '<div class="' + cls.join(' ') + '" data-col="' + col + '" data-row="' + row + '" role="gridcell" aria-label="' + esc(label) + '"' +
+        html += '<div class="' + cls.join(' ') + '" data-col="' + col + '" data-row="' + row + '"' + (p && p.uid ? ' data-uid="' + esc(p.uid) + '"' : '') + ' role="gridcell" aria-label="' + esc(label) + '"' +
           (!forSheet && o ? ' draggable="true" data-id="' + esc(o.id) + '" data-from="board"' : '') + '>' + inner + '</div>';
       }
     }
     return html;
   }
   function benchSlotsHtml(forSheet) {
-    return bench.map((id, i) => {
+    return bench.map((entry, i) => {
+      const id = benchOpId(entry);
       const o = id ? op(id) : null;
       if (!o) return '<div class="bench-slot" data-bench="' + i + '" role="listitem" aria-label="备战空位"></div>';
-      return '<div class="bench-slot on' + (!forSheet && selected === o.id ? ' picked' : '') + '" data-bench="' + i + '" role="listitem" aria-label="' + esc(o.name) + '"' +
-        (forSheet ? '' : ' draggable="true" data-id="' + esc(o.id) + '" data-from="bench"') + ' style="--tier:' + tierColor(o) + '">' +
+      const stratOn = !forSheet && entry.uid && entry.uid === labStrategyTarget;
+      return '<div class="bench-slot on' + (!forSheet && selected === o.id ? ' picked' : '') + (stratOn ? ' strategy-on strategy-pending' : '') + '" data-bench="' + i + '"' +
+        (entry.uid ? ' data-uid="' + esc(entry.uid) + '"' : '') + ' role="listitem" aria-label="' + esc(o.name) + '"' +
+        (forSheet ? '' : ' draggable="true" data-id="' + esc(o.id) + '" data-uid="' + esc(entry.uid || '') + '" data-from="bench"') + ' style="--tier:' + tierColor(o) + '">' +
         img(avatar(o), o.name) +
+        (stratOn ? '<i class="strategy-mark pending" title="策略目标（备战未生效）">待</i>' : '') +
         (forSheet ? '' : '<button class="x" type="button" data-off-bench="' + i + '" aria-label="移出备战">×</button>') + '</div>';
     }).join('');
   }
@@ -998,8 +1219,9 @@
     if (Object.prototype.hasOwnProperty.call(layerSet, 'invest') && layerSet.invest >= 100) return 3;
     return 2;
   }
-  function bondLayerState(counts, investTimes) {
+  function bondLayerState(counts, investTimes, strategyOverride) {
     if (!(investTimes > 0)) investTimes = investTriggerTimes(counts);
+    const strategy = liveStrategyEffect(strategyOverride);
     const totals = {};
     const lines = {};
     const notes = {};
@@ -1032,7 +1254,7 @@
       if (o) sources.push({ o, place: p, key: instanceKey(o, p) });
     }
     for (let i = 0; i < bench.length; i++) {
-      const id = bench[i];
+      const id = benchOpId(bench[i]);
       const o = op(id);
       if (!o) continue;
       const face = faceOf(o);
@@ -1043,6 +1265,8 @@
     const extras = [];
     const applyObtainish = (o, place, key, opts) => {
       const onlyObtain = !!opts?.onlyObtain;
+      const onlyTiming = opts?.onlyTiming || '';
+      const skipCapped = !!opts?.skipCapped;
       const via = opts?.via || '';
       let raw = opts?.raw || '';
       let who = opts?.who || o.name;
@@ -1058,16 +1282,19 @@
       const named = /([^。；]{0,80}?)((?:【[^【】]{1,12}】\s*)+)层数\s*[+＋]\s*(\d+)\s*([^。；【]*)/g;
       let m;
       while ((m = named.exec(raw))) {
-        const isObtain = timingAt(raw, m.index) === '获得时';
+        const timing = timingAt(raw, m.index);
+        const isObtain = timing === '获得时';
         if (onlyObtain && !isObtain) continue;
+        if (onlyTiming && timing !== onlyTiming) continue;
         const around = m[1] + m[2] + m[4];
         const amount = clauseAmount(m[3], around);
         const names = [];
         const br = /【([^【】]{1,12})】/g;
         let b;
         while ((b = br.exec(m[2]))) if (b[1] !== '盟约' && !names.includes(b[1])) names.push(b[1]);
+        if (skipCapped && amount.capped) continue;
         if (amount.skip || /临时层数/.test(around)) {
-          if (!onlyObtain) {
+          if (!onlyObtain && !onlyTiming) {
             const why = amount.temporary || /临时层数/.test(around) ? '写的是临时层数，没有算进固定层数' : '按触发次数叠层，原文没有写出可计入的固定层数';
             for (const name of names) note(bondByName[name], o.name + '：' + why);
           }
@@ -1091,19 +1318,22 @@
       }
       const generic = /([^。；]{0,80}?)(核心)?盟约层数\s*[+＋]\s*(\d+)\s*([^。；【]*)/g;
       while ((m = generic.exec(raw))) {
-        const isObtain = timingAt(raw, m.index) === '获得时';
+        const timing = timingAt(raw, m.index);
+        const isObtain = timing === '获得时';
         if (onlyObtain && !isObtain) continue;
+        if (onlyTiming && timing !== onlyTiming) continue;
         const prefix = m[1] || '';
         const around = prefix + (m[4] || '');
         const amount = clauseAmount(m[3], around);
         if (/层数最多/.test(prefix)) {
-          if (onlyObtain) continue;
+          if (onlyObtain || onlyTiming) continue;
           if (!amount.skip) deferred.push({ o, key, n: amount.n, tick: amount.tick || amount.n || 1, capped: amount.capped, obtain: isObtain });
           else note('', o.name + '：层数最多的盟约按触发次数叠层，原文没有写出可计入的固定层数');
           continue;
         }
+        if (skipCapped && amount.capped) continue;
         if (amount.skip || /临时层数/.test(around)) {
-          if (!onlyObtain) {
+          if (!onlyObtain && !onlyTiming) {
             const why = amount.temporary || /临时层数/.test(around) ? '写的是临时层数，没有算进固定层数' : '按触发次数叠层，原文没有写出可计入的固定层数';
             note('', o.name + '：' + why);
           }
@@ -1188,6 +1418,27 @@
       }
       if (!hit) note('', o.name + '：身前没有可触发“获得时”的干员');
     }
+    /* 策略再触发：铃兰 st27=获得时；苏苏洛 st28=休整期结束时（有「至多」的已按上限计，额外触发不再加）。 */
+    if (strategy && strategy.onBoard && strategy.targetKey && (strategy.id === 'st27' || strategy.id === 'st28')) {
+      const targetPlace = placements.find((p) => {
+        const person = op(p.operatorId);
+        return person && instanceKey(person, p) === strategy.targetKey;
+      });
+      const targetOp = targetPlace ? op(targetPlace.operatorId) : null;
+      if (targetOp) {
+        if (strategy.id === 'st27') {
+          const n = applyObtainish(targetOp, targetPlace, strategy.targetKey, { onlyObtain: true, via: '铃兰策略' });
+          if (!n) note('', '铃兰策略：' + targetOp.name + '没有可额外计入的固定「获得时」叠层（有至多的仍受同一上限）');
+        } else {
+          const n = applyObtainish(targetOp, targetPlace, strategy.targetKey, {
+            onlyTiming: '休整期结束时',
+            skipCapped: true,
+            via: '苏苏洛'
+          });
+          if (!n) note('', '苏苏洛：' + targetOp.name + '没有可额外计入的固定「休整期结束时」叠层（有至多的已按上限计）');
+        }
+      }
+    }
     for (const item of deferred) {
       const active = Object.keys(bondLibrary).filter((id) => bondActivated(id, counts));
       let max = -1;
@@ -1255,6 +1506,22 @@
         }
       }
     }
+    /* 坚雷：目标实例上带「至多」的 grant 再 +回合；挂在现有 flat cap 之后，仍参与阿米娅额外次数。
+       「自身及身后」会拆成多份 grant，每份都加——对应社区算法里「触发次数 × 对象人数」。 */
+    if (strategy && strategy.id === 'st43' && strategy.onBoard && strategy.targetKey && strategy.round > 0) {
+      let targetName = '';
+      const targetPlace = placements.find((p) => {
+        const person = op(p.operatorId);
+        return person && instanceKey(person, p) === strategy.targetKey;
+      });
+      if (targetPlace) targetName = op(targetPlace.operatorId)?.name || '';
+      for (let i = 0; i < grants.length; i++) {
+        const hit = grants[i];
+        if (!hit.capped || hit.ownerKey !== strategy.targetKey) continue;
+        const whereLabel = hit.where && hit.where !== '自身' ? hit.where : (targetName || '自身');
+        (flatByGrant[i] || (flatByGrant[i] = [])).push({ n: strategy.round, name: '坚雷', whereLabel });
+      }
+    }
     for (let i = 0; i < grants.length; i++) {
       const hit = grants[i];
       if (!hit.capped) continue;
@@ -1294,7 +1561,86 @@
         add(hit.id, addN, gain(ex.o.name, addN, false, spot));
       }
     }
+    /* 但书：用 1 次，目标所属已激活盟约各 +9；不触发获得时 / 阿米娅额外。 */
+    if (strategy && strategy.id === 'st11' && strategy.onBoard && strategy.targetKey) {
+      const targetPlace = placements.find((p) => {
+        const person = op(p.operatorId);
+        return person && instanceKey(person, p) === strategy.targetKey;
+      });
+      const targetOp = targetPlace ? op(targetPlace.operatorId) : null;
+      if (targetOp) {
+        const seen = new Set();
+        for (const id of (targetOp.bonds || [])) {
+          if (!id || seen.has(id) || !bondOf(id) || !bondActivated(id, counts)) continue;
+          seen.add(id);
+          add(id, 9, '但书加了 9，给' + targetOp.name + '的' + (bondOf(id)?.name || id));
+        }
+      }
+    }
     return { totals, lines, notes, loose };
+  }
+  function sumLayerTotals(totals) {
+    let n = 0;
+    for (const v of Object.values(totals || {})) n += v || 0;
+    return n;
+  }
+  /* 坚雷试算：无坚雷为基线，只排场上；纯函数，不写目标。 */
+  function jianleiRank(counts) {
+    const investTimes = investTriggerTimes(counts);
+    const base = bondLayerState(counts, investTimes, null);
+    const baseSum = sumLayerTotals(base.totals);
+    const rows = [];
+    for (const p of placements) {
+      const o = op(p.operatorId);
+      if (!o) continue;
+      const key = instanceKey(o, p);
+      const withCap = bondLayerState(counts, investTimes, {
+        id: 'st43',
+        targetKey: key,
+        round: labRound,
+        onBoard: true
+      });
+      rows.push({ o, place: p, delta: sumLayerTotals(withCap.totals) - baseSum });
+    }
+    rows.sort((a, b) => b.delta - a.delta || a.o.name.localeCompare(b.o.name, 'zh'));
+    return rows;
+  }
+  function strategyAtkMods(counts) {
+    const out = { atkPct: 0, aspd: 0, label: '', note: '' };
+    if (labStrategyId === 'st01') {
+      let kinds = 0;
+      for (const id of Object.keys(bondLibrary || {})) if (bondActivated(id, counts)) kinds += 1;
+      let pct = 0;
+      if (kinds >= 5) pct = 40;
+      else if (kinds >= 4) pct = 30;
+      else if (kinds >= 3) pct = 20;
+      if (pct) {
+        out.atkPct = pct;
+        out.label = '阿米娅策略（' + kinds + ' 种盟约）';
+      }
+      return out;
+    }
+    if (labStrategyId === 'st05') {
+      out.note = '伊奥莱塔按全员精锐估算；生命未计入';
+      if (useElite) {
+        const n = placements.filter((p) => op(p.operatorId)).length;
+        if (n) {
+          out.atkPct = n * 10;
+          out.label = '伊奥莱塔（' + n + ' 人×10%）';
+        }
+      }
+      return out;
+    }
+    if (labStrategyId === 'st17') {
+      out.note = '陈部分计入（弱点伤害未估）；按全员精锐估算';
+      if (useElite) {
+        out.atkPct = 16;
+        out.aspd = 16;
+        out.label = '陈（部分计入）';
+      }
+      return out;
+    }
+    return out;
   }
   function effectPieces(b) {
     const marks = new Set(layerMarks(b));
@@ -1345,8 +1691,8 @@
     }
     const waiting = {};
     const benchCounted = new Set();
-    for (const id of bench) {
-      const o = op(id);
+    for (const entry of bench) {
+      const o = op(benchOpId(entry));
       if (!o || counted.has(o.id) || benchCounted.has(o.id)) continue;
       benchCounted.add(o.id);
       const seen = new Set();
@@ -1640,6 +1986,9 @@
       for (const hit of traitStackAtk(o, layerState)) {
         addAtk(hit.label + (hit.detail ? '（' + hit.detail + '）' : ''), hit.pct);
       }
+      const stratAtk = strategyAtkMods(counts);
+      if (stratAtk.atkPct) addAtk(stratAtk.label || '策略', stratAtk.atkPct);
+      if (stratAtk.note && !notes.includes(stratAtk.note)) notes.push(stratAtk.note);
       let scale = 1;
       const scales = [];
       let cold = null;
@@ -1678,6 +2027,10 @@
       if (bondActivated('lethania', counts) && (counts.lethania || 0) >= 6 && enjoys(o, 'lethania', counts)) {
         aspd += 20;
         aspdParts.push('莱塔尼亚 +20');
+      }
+      if (stratAtk.aspd) {
+        aspd += stratAtk.aspd;
+        aspdParts.push((stratAtk.label || '策略') + ' +' + trimNum(stratAtk.aspd));
       }
       if (bondActivated('sargon', counts)) sargon = true;
       if (bondActivated('egir', counts)) egir = true;
@@ -1909,6 +2262,54 @@
         (forSheet ? ' tabindex="-1"' : '') + '><span class="chev" aria-hidden="true"></span><span>' + title + '</span></button>' +
         (extraHead || '') + '</h2><div class="calc-sec-body">' + body + '</div></section>';
     };
+    let strategyBlock = '';
+    if (!forSheet) {
+      const s = strategyOf(labStrategyId);
+      const target = strategyTargetInfo();
+      const needsTarget = STRATEGY_NEEDS_TARGET.has(labStrategyId);
+      const needsRound = STRATEGY_NEEDS_ROUND.has(labStrategyId);
+      let chosen = '';
+      if (s) {
+        const tag = strategyCalcTag(s.id);
+        const note = strategyCalcNote(s.id);
+        const targetLine = needsTarget
+          ? (target
+            ? '<p class="strat-target' + (target.onBoard ? '' : ' pending') + '">目标：' + esc(target.o.name) + (target.onBoard ? '' : '（备战未生效）') +
+              ' <button type="button" data-lab-strategy-target-off aria-label="清除目标">×</button></p>'
+            : '<p class="strat-target wait">拖到干员或点干员激活</p>')
+          : '';
+        const roundLine = needsRound
+          ? '<label class="strat-round">回合 <input type="number" min="1" max="15" step="1" inputmode="numeric" data-lab-round value="' + labRound + '" /></label>'
+          : '';
+        chosen = '<div class="strat-active' + (needsTarget ? ' can-drag' : '') + '"' +
+          (needsTarget ? ' draggable="true" data-from="strategy" data-strategy-id="' + esc(s.id) + '"' : '') + '>' +
+          '<div class="strat-active-head"><b>' + esc(s.name) + '</b><em>' + strategyKindLabel(s) + ' · ' + esc(tag) + '</em>' +
+          '<button type="button" data-lab-strategy-off aria-label="取消策略">×</button></div>' +
+          '<p class="strat-effect">' + esc(s.effect || '暂无数据') + '</p>' +
+          (note ? '<p class="quiet">' + esc(note) + '</p>' : '') +
+          roundLine + targetLine + '</div>';
+      }
+      let rankHtml = '';
+      if (labStrategyId === 'st43') {
+        const rows = jianleiRank(counts).slice(0, 8);
+        rankHtml = rows.length
+          ? '<div class="strat-rank"><p class="quiet">挂谁叠层收益（相对无坚雷）</p><ul>' +
+            rows.map((row) => '<li' + (target && target.uid === row.place.uid ? ' class="on"' : '') + '>' +
+              esc(row.o.name) + ' <b>' + (row.delta >= 0 ? '+' : '') + row.delta + '</b></li>').join('') +
+            '</ul></div>'
+          : '<p class="quiet">场上还没有可试算的干员</p>';
+      }
+      const options = labStrategyChoices().map((item) => {
+        const on = item.id === labStrategyId;
+        return '<button type="button" class="strat-opt' + (on ? ' on' : '') + '" data-lab-strategy="' + esc(item.id) + '">' +
+          '<span class="strat-line"><b>' + esc(item.name) + '</b><em>' + strategyKindLabel(item) + ' · ' + esc(strategyCalcTag(item.id)) + '</em></span>' +
+          '<p>' + esc(item.effect || '暂无数据') + '</p></button>';
+      }).join('') || '<p class="quiet">没有匹配的策略</p>';
+      const body = (chosen || '<p class="quiet">还没有选择盟约策略</p>') + rankHtml +
+        '<div class="sheet-catalog lab-strat-catalog"><input data-lab-strategy-q placeholder="搜索策略名称 / 效果" value="' + esc(labStrategyQuery) + '" />' +
+        '<div class="strat-options" id="labStrategyOptions">' + options + '</div></div>';
+      strategyBlock = calcSection('strategy', '盟约策略', '', body);
+    }
     const bondBlock = (!forSheet || bondIds.length) ? calcSection('bonds', '场上盟约', '', bondHtml) : '';
     const layerBlock = (!forSheet || layerIds.length) ? calcSection('layers', '理论层数', elite, layerHtml) : '';
     const detailBar = forSheet && (bondIds.length || layerIds.length)
@@ -1918,7 +2319,7 @@
     const hurtBlock = combat
       ? calcSection('hurt', '理论伤害', '', '<p class="quiet">' + esc(combat.note) + '</p>' + combat.inputs + '<div' + (forSheet ? '' : ' id="hurt"') + '>' + combat.html + '</div>')
       : '';
-    return detailBar + bondBlock + layerBlock + hurtBlock;
+    return detailBar + strategyBlock + bondBlock + layerBlock + hurtBlock;
   }
   function paintCalc() {
     const box = $('calc');
@@ -2042,6 +2443,31 @@
     if (s?.kind === 'both') return '双';
     return s?.kind === 'active' ? '主动' : '被动';
   }
+  function strategyCalcTag(id) {
+    if (!STRATEGY_CALC.has(id)) return '不计入';
+    if (id === 'st17') return '部分计入 · 按全员精锐估算';
+    if (id === 'st05') return '按全员精锐估算';
+    return '计入';
+  }
+  function strategyCalcNote(id) {
+    if (!id) return '';
+    if (!STRATEGY_CALC.has(id)) return '这条不改层数/战力估算';
+    if (id === 'st05') return '按全员精锐估算；生命未计入';
+    if (id === 'st17') return '部分计入（弱点伤害未估）；按全员精锐估算';
+    if (id === 'st11') return '需拖到或点选干员；备战只标记不生效';
+    if (id === 'st27') return '需拖到或点选干员；再触发一次「获得时」';
+    if (id === 'st28') return '需拖到或点选干员；再触发一次「休整期结束时」';
+    if (id === 'st43') return '需拖到或点选干员；叠层上限 + 当前回合';
+    if (id === 'st01') return '按已激活盟约种数加全员攻击力';
+    return '';
+  }
+  function labStrategyChoices() {
+    const q = labStrategyQuery.trim().toLowerCase();
+    return Object.values(data.strategyLibrary || {})
+      .filter((s) => s && s.id && s.name)
+      .filter((s) => !q || (s.name + ' ' + (s.effect || '')).toLowerCase().includes(q))
+      .sort((a, b) => Number(STRATEGY_CALC.has(b.id)) - Number(STRATEGY_CALC.has(a.id)) || a.name.localeCompare(b.name, 'zh'));
+  }
   function strategyChoices() {
     const q = sheetStrategyQuery.trim().toLowerCase();
     return Object.values(data.strategyLibrary || {})
@@ -2105,7 +2531,8 @@
       seen.add(p.operatorId);
       rows.push({ id: p.operatorId, bench: false });
     }
-    for (const id of bench) {
+    for (const entry of bench) {
+      const id = benchOpId(entry);
       if (!op(id) || seen.has(id)) continue;
       seen.add(id);
       rows.push({ id, bench: true });
@@ -2128,6 +2555,7 @@
   }
   function openSheet() {
     sheetEquipOpen = '';
+    if (!sheetMain && labStrategyId && strategyOf(labStrategyId)) sheetMain = labStrategyId;
     const map = currentMap();
     const file = map?.fields?.[field] || map?.fields?.[0];
     const src = file ? 'assets/maps/' + file : '';
@@ -2276,6 +2704,10 @@
     if (!cell) return;
     const unit = cell.querySelector('.unit');
     if (!unit) return;
+    if (STRATEGY_NEEDS_TARGET.has(labStrategyId)) {
+      const p = at(Number(cell.dataset.col), Number(cell.dataset.row));
+      if (p && assignStrategyTarget(p.uid)) return;
+    }
     // 点头像是转向和看范围。详情用头像上方的 i，或从干员库、备战区打开。
     selected = '';
     rotateAt(Number(cell.dataset.col), Number(cell.dataset.row));
@@ -2287,8 +2719,10 @@
     const slot = e.target.closest('[data-bench]');
     if (!slot) return;
     const index = Number(slot.dataset.bench);
-    const id = bench[index];
+    const entry = bench[index];
+    const id = benchOpId(entry);
     if (!id) return;
+    if (STRATEGY_NEEDS_TARGET.has(labStrategyId) && entry?.uid && assignStrategyTarget(entry.uid)) return;
     selected = id;
     clearRange();
     paint();
@@ -2296,20 +2730,31 @@
 
   function readDrag(el) {
     if (!el) return null;
+    if (el.dataset.from === 'strategy') return { from: 'strategy', id: el.dataset.strategyId || labStrategyId };
     const id = el.dataset.id;
     if (!id) return null;
     const from = el.dataset.from || 'pool';
     if (from === 'board') {
       const cell = el.closest('.cell') || el;
-      return { id, from, col: Number(cell.dataset.col), row: Number(cell.dataset.row) };
+      return { id, from, col: Number(cell.dataset.col), row: Number(cell.dataset.row), uid: el.dataset.uid || cell.dataset.uid };
     }
     if (from === 'bench') {
       const slot = el.closest('[data-bench]') || el;
-      return { id, from, bench: Number(slot.dataset.bench) };
+      return { id, from, bench: Number(slot.dataset.bench), uid: el.dataset.uid || slot.dataset.uid };
     }
     return { id, from: 'pool' };
   }
   document.addEventListener('dragstart', (e) => {
+    const strat = e.target.closest('[data-from="strategy"]');
+    if (strat && strat.getAttribute('draggable') === 'true') {
+      drag = { from: 'strategy', id: strat.dataset.strategyId || labStrategyId };
+      suppressClick = Date.now() + 400;
+      e.dataTransfer.setData('text/plain', drag.id || 'strategy');
+      e.dataTransfer.effectAllowed = 'copy';
+      beginStratDrag(strat, e);
+      return;
+    }
+    clearStratDragFx();
     if (e.target.closest('button') && !e.target.closest('button.op')) { e.preventDefault(); return; }
     const el = e.target.closest('[data-id]');
     if (!el || el.getAttribute('draggable') !== 'true') return;
@@ -2323,6 +2768,16 @@
     drag = null;
     suppressClick = Date.now() + 400;
     document.querySelectorAll('.over').forEach((el) => el.classList.remove('over'));
+    clearStratDragFx();
+  });
+  document.addEventListener('dragover', (e) => {
+    if (drag?.from !== 'strategy') return;
+    const cell = e.target.closest?.('.board .cell.has, .bench-slot.on');
+    const ok = cell && (cell.classList.contains('has') || cell.classList.contains('on'));
+    if (ok) e.preventDefault();
+    document.querySelectorAll('.strat-drop').forEach((el) => { if (el !== cell) el.classList.remove('strat-drop'); });
+    if (ok) cell.classList.add('strat-drop');
+    updateStratDragArrow(e.clientX, e.clientY, ok ? cell : null);
   });
   $('board').addEventListener('dragover', (e) => {
     const cell = e.target.closest('.cell');
@@ -2337,11 +2792,13 @@
     e.preventDefault();
     const src = drag;
     drag = null;
+    clearStratDragFx();
     dropOnBoard(src, Number(cell.dataset.col), Number(cell.dataset.row));
   });
   $('bench').addEventListener('dragover', (e) => {
     const slot = e.target.closest('[data-bench]');
     if (!slot || !drag) return;
+    if (drag.from === 'strategy' && !bench[Number(slot.dataset.bench)]) return;
     e.preventDefault();
     document.querySelectorAll('.bench .over').forEach((el) => el.classList.remove('over'));
     slot.classList.add('over');
@@ -2351,6 +2808,7 @@
     if (!slot || !drag) return;
     e.preventDefault();
     const src = drag;
+    clearStratDragFx();
     drag = null;
     dropOnBench(src, Number(slot.dataset.bench));
   });
@@ -2365,6 +2823,27 @@
     paint();
   });
   $('calc').addEventListener('input', (e) => {
+    if (e.target.matches('[data-lab-strategy-q]')) {
+      labStrategyQuery = e.target.value;
+      const box = $('labStrategyOptions');
+      if (box) {
+        box.innerHTML = labStrategyChoices().map((item) => {
+          const on = item.id === labStrategyId;
+          return '<button type="button" class="strat-opt' + (on ? ' on' : '') + '" data-lab-strategy="' + esc(item.id) + '">' +
+            '<span class="strat-line"><b>' + esc(item.name) + '</b><em>' + strategyKindLabel(item) + ' · ' + esc(strategyCalcTag(item.id)) + '</em></span>' +
+            '<p>' + esc(item.effect || '暂无数据') + '</p></button>';
+        }).join('') || '<p class="quiet">没有匹配的策略</p>';
+      }
+      return;
+    }
+    if (e.target.matches('[data-lab-round]')) {
+      const next = clampRound(e.target.value);
+      e.target.value = String(next);
+      if (next === labRound) return;
+      labRound = next;
+      commit();
+      return;
+    }
     const input = e.target.closest('input[data-layer]');
     if (!input || !bondOf(input.dataset.layer)) return;
     const id = input.dataset.layer;
@@ -2399,6 +2878,32 @@
           foldBtn.setAttribute('aria-expanded', calcFold[id] ? 'false' : 'true');
         }
       }
+      return;
+    }
+    if (e.target.closest('[data-lab-strategy-off]')) {
+      clearStrategy();
+      selected = '';
+      clearRange();
+      commit();
+      return;
+    }
+    if (e.target.closest('[data-lab-strategy-target-off]')) {
+      clearStrategyTarget();
+      commit();
+      return;
+    }
+    const pickLab = e.target.closest('[data-lab-strategy]');
+    if (pickLab) {
+      const id = pickLab.dataset.labStrategy;
+      if (!strategyOf(id)) return;
+      if (labStrategyId === id) clearStrategy();
+      else {
+        labStrategyId = id;
+        clearStrategyTarget();
+      }
+      selected = '';
+      clearRange();
+      commit();
       return;
     }
     const elite = e.target.closest('[data-elite]');
