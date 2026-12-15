@@ -137,6 +137,8 @@
   let toastTimer = 0;
   const tileBook = {};
   const HIGH_PROFESSIONS = new Set(['狙击', '术师', '医疗', '辅助']);
+  /* 先锋/特种里也能上高台的分支；和职业表一起判，别只看四大远程职业。 */
+  const HIGH_SUB_PROFESSIONS = new Set(['战术家', '陷阱师', '炼金师']);
 
   function toast(text) {
     const el = $('toast');
@@ -802,7 +804,11 @@
   }
 
   const MARK_LABEL = { ground: '地面', high: '高台', block: '不能放', blue: '蓝门', red: '红门' };
-  function isHighGround(o) { return HIGH_PROFESSIONS.has(o?.profession); }
+  function isHighGround(o) {
+    if (HIGH_PROFESSIONS.has(o?.profession)) return true;
+    const sub = o?.subProfession || o?.subProfessionName || '';
+    return HIGH_SUB_PROFESSIONS.has(sub);
+  }
   function gridOf() {
     if (!tileBook[mapId]) tileBook[mapId] = { cells: {} };
     return tileBook[mapId];
@@ -1757,8 +1763,7 @@
     return v;
   }
   function isRangedDeploy(o) {
-    if (HIGH_PROFESSIONS.has(o?.profession)) return true;
-    return (o?.subProfession || o?.subProfessionName || '') === '陷阱师';
+    return isHighGround(o);
   }
   function enjoys(o, bondId, counts) {
     if ((o.bonds || []).includes(bondId)) return true;
@@ -2163,7 +2168,7 @@
     if (kaz) notes.push('卡西米尔的攻击按每次部署叠到原文上限。');
     if (sargon) notes.push('萨尔贡的攻速按开技能次数叠，没算进每秒。');
     if (egir) notes.push('阿戈尔吞到的攻击要看身前是谁，没算。');
-    if (rangedPrecision) notes.push('精准扩到远程时，高台职业和陷阱师按远程位算。');
+    if (rangedPrecision) notes.push('精准扩到远程时，高台职业及战术家/陷阱师/炼金师按远程位算。');
     if (medic) notes.push('医疗这列仍按攻击白字算，实战里多半是治疗。');
     if (oneShotCycle) notes.push('「下次攻击」一击技的每秒按攻击回技力估算：耗 C 点约 C 次普攻再打一击；迅捷按原文概率退技力。立即释放、可充能类仍只报一击。');
     const chips = layerIds.map((id) => {
